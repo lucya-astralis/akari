@@ -1,3 +1,14 @@
+akari (0.24.1) trixie; urgency=medium
+
+  * The console speaks English, or German where the system does (LANG de_*):
+    the welcome, the text before signing in, the manager and its commands.
+  * akari is not missed: a line of its own under the welcome, and the text
+    before signing in says it can be typed here.
+  * The mouse works in the manager on kmscon (SGR reports); the key hints,
+    the search and package rows can be clicked.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 29 Nov 2026 19:30:00 +0100
+
 akari (0.24.0) trixie; urgency=medium
 
   * The Server-Manager at the console: akari, full screen, for the console on
