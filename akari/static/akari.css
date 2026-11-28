@@ -84,8 +84,8 @@ button{ font:inherit; color:inherit }
 .win.is-opening{ animation:win-in var(--dur-3) var(--win-ease) both }
 .win.is-closing{ animation:win-out var(--dur-2) var(--ease) both; pointer-events:none }
 .win.is-minimising{ animation:win-min var(--dur-3) var(--ease-io) both; pointer-events:none }
-.win.is-max{ left:0 !important; top:0 !important; width:100% !important; height:calc(100% - var(--dock-icon) - 3 * var(--s-3)) !important; border-radius:0 }
-:root[data-autohide] .win.is-max{ height:100% !important }
+:root{ --win-gap:8px }   /* a maximised or snapped window keeps this much from the edges (SNAP_GAP in akari.js) */
+.win.is-max{ left:var(--win-gap) !important; top:var(--win-gap) !important; width:calc(100% - 2 * var(--win-gap)) !important; height:calc(100% - 2 * var(--win-gap)) !important }
 .win.is-max .win__grip{ display:none }
 .win.is-dragging{ transition:none; cursor:grabbing }
 @keyframes win-in{ from{ opacity:0; transform:translateY(8px) scale(.97) } }
@@ -571,8 +571,6 @@ body.is-leaving .desk{ transition:opacity var(--dur-2) var(--ease), filter var(-
 
 .windows{ inset:0 0 var(--tb-space) 0 }
 .icons{ top:var(--s-6) }
-.win.is-max{ height:100% !important }
-:root[data-autohide] .win.is-max{ height:100% !important }
 
 .taskbar{ position:absolute; z-index:40; left:0; right:0; bottom:var(--tb-gap); display:flex; justify-content:center; align-items:flex-end;
   gap:var(--s-4); padding:0 var(--s-4); pointer-events:none; transition:transform var(--dur-3) var(--spring) }

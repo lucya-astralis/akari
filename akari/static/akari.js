@@ -558,7 +558,7 @@
     return {
       left: [L, T, hw, H], right: [R, T, hw, H],
       'top-left': [L, T, hw, hh], 'top-right': [R, T, hw, hh], 'bottom-left': [L, B, hw, hh], 'bottom-right': [R, B, hw, hh],
-      max: [0, 0, a.width, a.height],
+      max: [G, G, a.width - 2 * G, a.height - 2 * G],
     }[zone];
   };
   const zoneAt = (cx, cy) => {
