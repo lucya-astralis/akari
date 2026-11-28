@@ -1,3 +1,14 @@
+akari (1.0.0) trixie; urgency=medium
+
+  * Akari OS 1.0: a desktop in the browser and a server on Debian 13, with
+    one look (Facet) from the sign-in to the console.
+  * One version everywhere: Akari's, read from disk, so the settings, the
+    sign-in, Lucent, the console and akari --version say the same, also in
+    a session that ran since before an update. os-release's own number
+    (akari-base) is gone.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 29 Nov 2026 21:00:00 +0100
+
 akari (0.24.1) trixie; urgency=medium
 
   * The console speaks English, or German where the system does (LANG de_*):

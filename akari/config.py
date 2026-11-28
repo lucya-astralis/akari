@@ -20,7 +20,7 @@ import re
 import time
 from pathlib import Path
 
-VERSION = "0.24.1"
+VERSION = "1.0.0"
 OS_NAME = "Akari OS"
 STARTED = time.time()
 
