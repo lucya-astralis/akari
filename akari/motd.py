@@ -10,6 +10,10 @@ is left out rather than shown as an error.
 
     python3 motd.py            the welcome, coloured
     NO_COLOR=1 python3 motd.py without colour
+
+In English, or in German where the system speaks German (LANG de_*, from the
+environment or /etc/default/locale; AKARI_LANG=de|en overrides): german() and
+L() are also what the console (console.py) and the manager (manager.py) use.
 """
 
 from __future__ import annotations
@@ -39,9 +43,29 @@ LOGO = [
 WIDTH = 16
 
 COLOUR = not os.environ.get("NO_COLOR")
-VIOLET, WHITE, DIM, KEY, OK, WARN, RESET = (
-    ("\033[38;5;141m", "\033[97m", "\033[38;5;245m", "\033[38;5;141m", "\033[38;5;114m", "\033[38;5;221m", "\033[0m")
-    if COLOUR else ("",) * 7)
+VIOLET, WHITE, DIM, KEY, OK, WARN, RESET, BOLD = (
+    ("\033[38;5;141m", "\033[97m", "\033[38;5;245m", "\033[38;5;141m", "\033[38;5;114m", "\033[38;5;221m", "\033[0m", "\033[1m")
+    if COLOUR else ("",) * 8)
+
+
+def german() -> bool:
+    """Whether the console speaks German: AKARI_LANG, then the locale, then the system's."""
+    v = os.environ.get("AKARI_LANG") or next((os.environ[k] for k in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(k)), "")
+    if not v:
+        with contextlib.suppress(OSError):
+            m = re.search(r'^\s*LANG="?([^"\s]+)', Path("/etc/default/locale").read_text(), re.M)
+            v = m.group(1) if m else ""
+    return v.lower().startswith("de")
+
+
+def L(de: str, en: str) -> str:
+    """The German text or the English one, as the console speaks."""
+    return de if german() else en
+
+
+def num(s: str) -> str:
+    """A decimal number as the language writes it: 0,5 or 0.5."""
+    return s.replace(".", ",") if german() else s
 
 
 def _run(*cmd: str, timeout: float = 2) -> str:
@@ -84,7 +108,7 @@ def address() -> str | None:
 
 
 def _gb(n: float) -> str:
-    return f"{n / 1e9:.1f}".replace(".", ",") + " GB"
+    return num(f"{n / 1e9:.1f}") + " GB"
 
 
 def _bar(frac: float) -> str:
@@ -98,8 +122,9 @@ def uptime() -> str:
     with contextlib.suppress(OSError, ValueError):
         s = int(float(Path("/proc/uptime").read_text().split()[0]))
         d, h, m = s // 86400, s % 86400 // 3600, s % 3600 // 60
-        parts = ([f"{d} {'Tag' if d == 1 else 'Tage'}"] if d else []) + ([f"{h} Std."] if h else []) + ([f"{m} Min."] if not d else [])
-        return ", ".join(parts) or "gerade eben"
+        parts = ([f"{d} {L('Tag' if d == 1 else 'Tage', 'day' if d == 1 else 'days')}"] if d else []) + \
+            ([f"{h} {L('Std.', 'h')}"] if h else []) + ([f"{m} {L('Min.', 'min')}"] if not d else [])
+        return ", ".join(parts) or L("gerade eben", "just now")
     return ""
 
 
@@ -107,7 +132,7 @@ def load() -> str:
     with contextlib.suppress(OSError):
         one, five, fifteen = os.getloadavg()
         cpus = os.cpu_count() or 1
-        return f"{one:.2f} {five:.2f} {fifteen:.2f}".replace(".", ",") + f"{DIM} · {cpus} {'Kern' if cpus == 1 else 'Kerne'}{RESET}"
+        return num(f"{one:.2f} {five:.2f} {fifteen:.2f}") + f"{DIM} · {cpus} {L('Kern' if cpus == 1 else 'Kerne', 'core' if cpus == 1 else 'cores')}{RESET}"
     return ""
 
 
@@ -131,7 +156,7 @@ def updates() -> str:
     n = s.get("count")
     if n is None:
         return ""
-    return f"{WARN}{n} verfügbar{RESET}{DIM} · Einstellungen → Updates{RESET}" if n else f"{OK}aktuell{RESET}"
+    return f"{WARN}{n} {L('verfügbar', 'available')}{RESET}{DIM} · akari → Updates{RESET}" if n else f"{OK}{L('aktuell', 'up to date')}{RESET}"
 
 
 def docker() -> str:
@@ -148,7 +173,7 @@ def docker() -> str:
             raw += chunk
         info = json.loads(raw.split(b"\r\n\r\n", 1)[1])
         on, all_ = info.get("ContainersRunning", 0), info.get("Containers", 0)
-        return f"{on} von {all_} Containern laufen" if all_ else "keine Container"
+        return L(f"{on} von {all_} Containern laufen", f"{on} of {all_} containers running") if all_ else L("keine Container", "no containers")
     return ""
 
 
@@ -156,7 +181,7 @@ def services() -> str:
     """Whether all of systemd's services are well (Dienste app: which are not)."""
     out = _run("systemctl", "list-units", "--type=service", "--state=failed", "--no-legend", "--plain")
     n = len([l for l in out.splitlines() if l.strip()])
-    return f"{OK}alle in Ordnung{RESET}" if not n else f"{WARN}{n} fehlgeschlagen{RESET}{DIM} · Dienste{RESET}"
+    return f"{OK}{L('alle in Ordnung', 'all well')}{RESET}" if not n else f"{WARN}{n} {L('fehlgeschlagen', 'failed')}{RESET}{DIM} · akari → {L('Dienste', 'Services')}{RESET}"
 
 
 def lucent() -> str:
@@ -165,8 +190,8 @@ def lucent() -> str:
         return ""
     # a Lucent on this machine (from the Docker app) has an inside address: say where it is instead
     if re.match(r"^https?://(0\.0\.0\.0|127\.|localhost|lucya-lucent)", p.get("lucent_url") or p["issuer"]):
-        return f"gekoppelt{DIM} · auf diesem Rechner, Port 8060{RESET}"
-    return f"gekoppelt{DIM} · {p['issuer']}{RESET}"
+        return f"{L('gekoppelt', 'paired')}{DIM} · {L('auf diesem Rechner, Port 8060', 'on this machine, port 8060')}{RESET}"
+    return f"{L('gekoppelt', 'paired')}{DIM} · {p['issuer']}{RESET}"
 
 
 def accounts() -> str:
@@ -182,25 +207,27 @@ def lines() -> list[str]:
     rows = [
         ("", f"{WHITE}Akari OS{RESET} {v}{DIM} · {debian()}{RESET}" if v else f"{WHITE}Akari OS{RESET}"),
         ("", ""),
-        ("Im Browser", f"{WHITE}https://{ip}/{RESET}" if ip else f"{WARN}keine Netzwerkadresse{RESET}"),
-        ("Läuft seit", uptime()),
-        ("Last", load()),
-        ("Speicher", memory()),
-        ("Platte", disk("/")),
+        (L("Im Browser", "In a browser"), f"{WHITE}https://{ip}/{RESET}" if ip else f"{WARN}{L('keine Netzwerkadresse', 'no network address')}{RESET}"),
+        (L("Läuft seit", "Up for"), uptime()),
+        (L("Last", "Load"), load()),
+        (L("Speicher", "Memory"), memory()),
+        (L("Platte", "Disk"), disk("/")),
         ("Updates", updates()),
-        ("Im Desktop", accounts()),
-        ("Dienste", services()),
+        (L("Im Desktop", "In the desktop"), accounts()),
+        (L("Dienste", "Services"), services()),
         ("Docker", docker()),
         ("Lucent", lucent()),
-        ("Verwalten", f"{WHITE}akari{RESET}{DIM} · Rollen, Dienste, Updates{RESET}"),
     ]
-    info = [(f"{KEY}{k:<11}{RESET} {v}" if k else v) for k, v in rows if v or not k]
+    info = [(f"{KEY}{k:<14}{RESET} {v}" if k else v) for k, v in rows if v or not k]
     logo = [l.replace("\x01", VIOLET).replace("\x02", WHITE) + RESET for l in LOGO]
     plain = [l.replace("\x01", "").replace("\x02", "") for l in LOGO]
     out = [""]
     for i in range(max(len(logo), len(info))):
         mark = (" " + logo[i] + " " * (WIDTH - len(plain[i]))) if i < len(logo) else " " * (WIDTH + 1)
         out.append(f"{mark}  {info[i] if i < len(info) else ''}".rstrip())
+    # the manager, on a line of its own so it is not missed
+    out += ["", f"  {VIOLET}›{RESET} {L('Diesen Rechner verwalten', 'Manage this machine')}: {WHITE}{BOLD}akari{RESET}"
+                f"{DIM}  ·  {L('Rollen, Dienste, Updates', 'roles, services, updates')}  ·  akari --help{RESET}"]
     return out + [""]
 
 

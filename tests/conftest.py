@@ -12,6 +12,7 @@ _base = Path(tempfile.mkdtemp(prefix="akari-tests-"))
 os.environ.setdefault("AKARI_STATE", str(_base / "state"))
 os.environ.setdefault("AKARI_RUN", str(_base / "run"))
 os.environ["HOME"] = str(_base / "home")
+os.environ["AKARI_LANG"] = "de"                 # the texts the tests read; English has tests of its own
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402

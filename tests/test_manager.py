@@ -153,3 +153,32 @@ def test_too_small_says_so(mgr):
     mgr.scr.w = 40
     mgr.draw()
     assert "zu klein" in mgr.scr.screen()
+
+
+def test_in_english_where_the_system_speaks_english(mgr, monkeypatch, capsys):
+    monkeypatch.setenv("AKARI_LANG", "en")
+    mgr.draw()
+    s = mgr.scr.screen()
+    assert "Overview" in s and "THIS MACHINE" in s and "Container host" in s and "3 available" in s and "Read-only" in s
+    mgr.go("roles")
+    mgr.root = True
+    mgr.key(curses.KEY_DOWN)
+    mgr.key("\n")
+    assert mgr.modal["title"] == "Add File server?" and mgr.modal["ok"] == "Add"
+    assert manager.job_name("role:files:remove") == "Removing File server"
+    assert manager.main(["role", "add", "nope"]) == 2
+    assert capsys.readouterr().err.strip() == "There is no such role."
+
+
+def test_the_mouse_switches_pages_and_presses_the_hints(mgr, monkeypatch):
+    mgr.draw()
+    services_row = 3 + 2 * 2
+    monkeypatch.setattr(curses, "getmouse", lambda: (0, 6, services_row, 0, curses.BUTTON1_CLICKED))
+    mgr.key(curses.KEY_MOUSE)
+    assert mgr.page == "services"
+    mgr.go("updates")
+    mgr.draw()
+    y, x0, _, _, _ = next(h for h in mgr.hits if h[4] == ("key", "?"))
+    monkeypatch.setattr(curses, "getmouse", lambda: (0, x0, y, 0, curses.BUTTON1_CLICKED))
+    mgr.key(curses.KEY_MOUSE)
+    assert mgr.help

@@ -62,3 +62,23 @@ def test_the_same_text_is_not_written_again(monkeypatch, tmp_path):
     assert drawn == [1]
     console.write("10.0.2.16")
     assert drawn == [1, 1]
+
+
+def test_the_welcome_names_akari_and_speaks_english(monkeypatch):
+    monkeypatch.setattr(motd, "COLOUR", False)
+    monkeypatch.setattr(motd, "address", lambda: "10.0.2.15")
+    monkeypatch.setenv("AKARI_LANG", "en")
+    out = "\n".join(motd.lines())
+    assert "In a browser" in out and "Manage this machine" in out and "akari" in out
+    monkeypatch.setenv("AKARI_LANG", "de")
+    assert "Diesen Rechner verwalten" in "\n".join(motd.lines())
+
+
+def test_the_language_comes_from_the_locale(monkeypatch):
+    monkeypatch.delenv("AKARI_LANG")
+    for k in ("LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LANG", "de_DE.UTF-8")
+    assert motd.german() and motd.num("0.5") == "0,5"
+    monkeypatch.setenv("LANG", "C.UTF-8")
+    assert not motd.german() and motd.L("ja", "yes") == "yes"

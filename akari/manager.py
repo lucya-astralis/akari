@@ -11,6 +11,10 @@ here shows in the browser and the other way round.
     akari role add|remove ID      add or take away a role, apt's log follows
     akari status                  the machine at a glance
 
+In English, or in German where the system speaks German (motd.german()):
+fixed texts are German here and translated as they are drawn (t, EN); texts
+with values in them say both (L).
+
 Everyone may look; changing needs root. The manager asks, when a change is
 wanted, whether to start again with sudo.
 
@@ -32,14 +36,77 @@ import time
 
 from . import config, host, motd, roles, services
 
+L = motd.L
+
+# the fixed texts in English: the manager's own, the roles' (roles.py) and the errors it shows (roles, host, services)
+EN = {
+    "Übersicht": "Overview", "Rollen": "Roles", "Dienste": "Services", "Updates": "Updates",
+    "Das Fenster ist zu klein für den Manager (mindestens 64 × 18).": "The window is too small for the manager (64 × 18 at least).",
+    "q beendet.": "q quits.", "Verwalten": "Managing", "Nur lesen · sudo akari": "Read-only · sudo akari",
+    "Bereich": "page", "wählen": "select", "Hilfe": "help", "Ende": "quit", "hinzufügen/entfernen": "add/remove",
+    "Protokoll": "log", "Start/Stopp/Neu": "start/stop/restart", "suchen": "search", "prüfen": "check",
+    "installieren": "install", "automatisch": "automatic",
+    "Einen Moment …": "One moment …", "Dieser Rechner": "This machine", "Im Browser": "In a browser",
+    "Läuft seit": "Up for", "Last": "Load", "Speicher": "Memory", "Platte": "Disk", "keine Netzwerkadresse": "no network address",
+    "Noch keine. ": "None yet. ", "zeigt, was sich hinzufügen lässt.": "shows what can be added.", "Zustand": "Health",
+    "4 zeigt sie": "4 shows them", "aktuell": "up to date", "noch nicht geprüft": "not checked yet", "alle in Ordnung": "all well",
+    "Auf diesem Rechner": "On this machine", "Hinzufügen": "Add", "Bald": "Soon", "übernommen": "adopted", "da": "here",
+    "bald": "soon", "wird hinzugefügt": "being added", "wird entfernt": "being removed", "Kommt noch.": "Still to come.",
+    "Ports": "Ports", "Pakete": "Packages", "Im Browser: ": "In a browser: ", "Nichts gefunden.": "Nothing found.",
+    "apt wird gefragt …": "Asking apt …", "Läuft auch weiter, wenn der Manager zu ist.": "Goes on when the manager is closed.",
+    "Alles aktuell": "All up to date", "Tasten": "Keys", "Bereich wechseln (auch Tab, ← →)": "switch page (also Tab, ← →)",
+    "Bild ↑ ↓": "PgUp PgDn", "seitenweise": "a page at a time",
+    "Rolle hinzufügen oder entfernen, Protokoll eines Dienstes": "add or remove a role, a service's log",
+    "Dienst starten, stoppen, neu starten": "start, stop, restart a service", "Dienste durchsuchen, Esc leert": "search the services, Esc clears",
+    "Updates prüfen, installieren": "check for updates, install them", "automatische Updates an oder aus": "automatic updates on or off",
+    "Maus": "Mouse", "Bereiche und Zeilen lassen sich anklicken": "click pages, rows, buttons and the keys below; the wheel scrolls",
+    "beenden": "quit", "Ändern dürfen Konten, die verwalten: sudo akari.": "Accounts that manage may change things: sudo akari.",
+    "Mit Root-Rechten: Änderungen gehen sofort an apt und systemd.": "As root: changes go straight to apt and systemd.",
+    "Ändern braucht Root-Rechte. Den Manager mit sudo neu starten? sudo fragt nach deinem Passwort.":
+        "Changing needs root. Start the manager again with sudo? sudo asks for your password.",
+    "Mit sudo": "With sudo", "Das hat nicht geklappt.": "That did not work.", "Diese Rolle kommt noch.": "This role is still to come.",
+    "apt arbeitet gerade. Danach geht es weiter.": "apt is busy. Try again when it is done.", "apt arbeitet gerade.": "apt is busy.",
+    "Entfernen": "Remove", "Installieren": "Install", "Updates installieren?": "Install the updates?",
+    "Die Pakete der Rolle werden entfernt. Daten bleiben.": "The role's packages are removed. Data stays.",
+    "Diesen Dienst braucht Akari selbst. Er lässt sich hier nicht anhalten.": "Akari needs this service itself. It cannot be stopped here.",
+    "Nur lesen. Zum Ändern: sudo akari (oder einfach eine Änderung wählen).": "Read-only. To change things: sudo akari (or just pick a change).",
+    "Esc schließt": "Esc closes", "Noch nichts.": "Nothing yet.", "Schon von Hand eingerichtet: als Rolle übernommen.": "Set up by hand before: taken over as a role.",
+    # roles.py
+    "Container-Host": "Container host", "Dateiserver": "File server", "Spieleserver": "Game servers", "Medienserver": "Media server",
+    "Docker und Compose: Dienste in Containern, neben dem Desktop.": "Docker and Compose: services in containers, next to the desktop.",
+    "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.": "Samba: share folders on the network, for Windows, macOS and Linux.",
+    "Spieleserver mit einem bewährten Panel (Pelican, Crafty), in Containern.": "Game servers with a proven panel (Pelican, Crafty), in containers.",
+    "Sunshine und Steam: spielen per Moonlight auf jedem Gerät. Begleitete Einrichtung je nach GPU.":
+        "Sunshine and Steam: play with Moonlight on any device. A guided setup for each kind of GPU.",
+    "Jellyfin: Filme, Serien und Musik für alle Geräte im Haus.": "Jellyfin: films, series and music for every device in the house.",
+    "WireGuard: von unterwegs ins eigene Netz, das Handy per QR-Code.": "WireGuard: into your own network from anywhere, the phone by QR code.",
+    "Docker hält an, alle Container stoppen. Images, Volumes und Container bleiben in /var/lib/docker.":
+        "Docker stops, and every container with it. Images, volumes and containers stay in /var/lib/docker.",
+    "Freigaben sind danach nicht mehr erreichbar. Die Ordner und /etc/samba bleiben.": "Shares are out of reach afterwards. The folders and /etc/samba stay.",
+    "Diese Rolle gibt es nicht.": "There is no such role.", "Unbekannte Aktion.": "Unknown action.",
+    "apt arbeitet schon.": "apt is busy already.", "Unbekannte Aufgabe.": "Unknown job.",
+    "Diesen Dienst gibt es nicht.": "There is no such service.",
+    "unattended-upgrades fehlt. Erst installieren.": "unattended-upgrades is missing. Install it first.",
+}
+
+
+def t(s: str) -> str:
+    """A fixed German text as the console speaks: itself, or its English."""
+    return s if motd.german() else EN.get(s, s)
+
 PAGES = [("overview", "Übersicht"), ("roles", "Rollen"), ("services", "Dienste"), ("updates", "Updates")]
 NAV_W = 18
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-STATES = {"active": "läuft", "running": "läuft", "inactive": "aus", "dead": "aus", "failed": "fehlgeschlagen",
-          "exited": "erledigt", "activating": "startet", "deactivating": "hält an", "reloading": "lädt neu",
-          "start": "startet", "waiting": "wartet", "auto-restart": "startet neu", "unknown": "?"}
-JOB_NAMES = {"check": "Updates prüfen", "install": "Updates installieren", "auto": "Automatische Updates einrichten",
-             "docker": "Docker einrichten"}
+STATES = {"active": ("läuft", "running"), "running": ("läuft", "running"), "inactive": ("aus", "off"), "dead": ("aus", "off"),
+          "failed": ("fehlgeschlagen", "failed"), "exited": ("erledigt", "done"), "activating": ("startet", "starting"),
+          "deactivating": ("hält an", "stopping"), "reloading": ("lädt neu", "reloading"), "start": ("startet", "starting"),
+          "waiting": ("wartet", "waiting"), "auto-restart": ("startet neu", "restarting"), "unknown": ("?", "?")}
+JOB_NAMES = {"check": ("Updates prüfen", "Checking for updates"), "install": ("Updates installieren", "Installing updates"),
+             "auto": ("Automatische Updates einrichten", "Setting up automatic updates"), "docker": ("Docker einrichten", "Setting up Docker")}
+
+
+def state(s: str | None) -> str:
+    return L(*STATES[s]) if s in STATES else (s or "")
 
 
 def job_name(job: str | None) -> str:
@@ -47,9 +114,9 @@ def job_name(job: str | None) -> str:
         return ""
     if job.startswith("role:"):
         _, rid, act = (job.split(":") + ["", ""])[:3]
-        name = roles.BY_ID.get(rid, {}).get("name", rid)
-        return f"{name} {'hinzufügen' if act == 'add' else 'entfernen'}"
-    return JOB_NAMES.get(job, job)
+        name = t(roles.BY_ID.get(rid, {}).get("name", rid))
+        return L(f"{name} {'hinzufügen' if act == 'add' else 'entfernen'}", f"{'Adding' if act == 'add' else 'Removing'} {name}")
+    return L(*JOB_NAMES[job]) if job in JOB_NAMES else job
 
 
 def is_root() -> bool:
@@ -62,22 +129,22 @@ def human_bytes(n: float | None) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if n < 1000 or unit == "TB":
             s = f"{n:.0f}" if unit in ("B", "KB") else f"{n:.1f}"
-            return s.replace(".", ",") + f" {unit}"
+            return motd.num(s) + f" {unit}"
         n /= 1000
     return ""
 
 
-def ago(t: float | None) -> str:
-    if not t:
-        return "noch nie"
-    s = max(0, int(time.time() - t))
+def ago(when: float | None) -> str:
+    if not when:
+        return L("noch nie", "never")
+    s = max(0, int(time.time() - when))
     if s < 90:
-        return "gerade eben"
+        return L("gerade eben", "just now")
     if s < 5400:
-        return f"vor {s // 60} Min."
+        return L(f"vor {s // 60} Min.", f"{s // 60} min ago")
     if s < 86400 * 2:
-        return f"vor {s // 3600} Std."
-    return f"vor {s // 86400} Tagen"
+        return L(f"vor {s // 3600} Std.", f"{s // 3600} h ago")
+    return L(f"vor {s // 86400} Tagen", f"{s // 86400} days ago")
 
 
 def apt_log(lines: int = 400) -> list[str]:
@@ -110,9 +177,9 @@ def _wait_for_apt() -> bool:
 def cmd_roles(_args) -> int:
     for r in roles.roles():
         mark = {"installed": "●", "absent": "○", "adding": "…", "removing": "…", "soon": "·"}[r["state"]]
-        state = {"installed": "da" + (" (übernommen)" if r.get("adopted") else ""), "absent": "–",
-                 "adding": "wird hinzugefügt", "removing": "wird entfernt", "soon": "bald"}[r["state"]]
-        print(f"{mark} {r['id']:<12} {r['name']:<16} {state}")
+        word = {"installed": L("da", "here") + (L(" (übernommen)", " (adopted)") if r.get("adopted") else ""), "absent": "–",
+                "adding": t("wird hinzugefügt"), "removing": t("wird entfernt"), "soon": t("bald")}[r["state"]]
+        print(f"{mark} {r['id']:<12} {t(r['name']):<16} {word}")
     return 0
 
 
@@ -120,31 +187,33 @@ def cmd_role(args) -> int:
     try:
         r = roles._role(args.id)
     except roles.RoleError as e:
-        print(e, file=sys.stderr)
+        print(t(str(e)), file=sys.stderr)
         return 2
     if not is_root():
-        print("Rollen ändern braucht Root-Rechte: sudo akari role …", file=sys.stderr)
+        print(L("Rollen ändern braucht Root-Rechte: sudo akari role …", "Changing roles needs root: sudo akari role …"), file=sys.stderr)
         return 1
     if not args.yes:
-        what = f"apt installiert: {', '.join(r['packages'])}." if args.action == "add" else r.get("remove_note", "Daten bleiben.")
-        q = f"{r['name']} {'hinzufügen' if args.action == 'add' else 'entfernen'}? {what} [j/N] "
+        what = L("apt installiert", "apt installs") + f": {', '.join(r['packages'])}." if args.action == "add" else t(r.get("remove_note", "Die Pakete der Rolle werden entfernt. Daten bleiben."))
+        name = t(r["name"])
+        q = L(f"{name} {'hinzufügen' if args.action == 'add' else 'entfernen'}? {what} [j/N] ",
+              f"{'Add' if args.action == 'add' else 'Remove'} {name}? {what} [y/N] ")
         if input(q).strip().lower() not in ("j", "ja", "y", "yes"):
-            print("Nichts geändert.")
+            print(L("Nichts geändert.", "Nothing changed."))
             return 1
     try:
         roles.change(args.id, args.action)
     except (roles.RoleError, host.HostError) as e:
-        print(e, file=sys.stderr)
+        print(t(str(e)), file=sys.stderr)
         return 1
     ok = _wait_for_apt()
-    print("Fertig." if ok else "Das hat nicht geklappt. Das Protokoll steht oben.")
+    print(L("Fertig.", "Done.") if ok else L("Das hat nicht geklappt. Das Protokoll steht oben.", "That did not work. apt's log is above."))
     return 0 if ok else 1
 
 
 def cmd_status(_args) -> int:
     print("\n".join(motd.lines()))
-    here = [r["name"] for r in roles.roles() if r["state"] == "installed"]
-    print(f"  Rollen      {', '.join(here) if here else 'keine'}\n")
+    here = [t(r["name"]) for r in roles.roles() if r["state"] == "installed"]
+    print(f"  {t('Rollen'):<14} {', '.join(here) if here else L('keine', 'none')}\n")
     return 0
 
 
@@ -273,6 +342,7 @@ class Manager:
     def cut(self, text: str, w: int) -> str:
         if w <= 0:
             return ""
+        text = t(text)
         return text if len(text) <= w else text[: max(0, w - 1)].rstrip() + self.g("…", "~")
 
     def g(self, utf: str, ascii_: str) -> str:
@@ -289,7 +359,7 @@ class Manager:
             room = min(room, w)
         if room <= 0:
             return 0
-        s = s[:room]
+        s = t(s)[:room]
         with contextlib.suppress(curses.error):
             self.scr.addstr(y, x, s, attr)
         return len(s)
@@ -299,10 +369,13 @@ class Manager:
 
     def hint(self, y, x, keys, w):
         for key, label in keys:
+            label = t(label)
             if x + len(key) + len(label) + 3 > w:
                 break
+            x0 = x
             x += self.put(y, x, key, self.c["acc"] | curses.A_BOLD)
             x += self.put(y, x, f" {label}   ", self.c["dim"])
+            self.hits.append((y, x0, y, x - 2, ("key", key)))        # a hint is a button too
         return x
 
     def bar(self, y, x, frac, w):
@@ -317,10 +390,10 @@ class Manager:
         return self.g("●", "*"), self.on(kind, sel)
 
     def section(self, y, x, label, w):
-        self.put(y, x, label.upper(), self.c["dim"] | curses.A_BOLD, w)
+        self.put(y, x, t(label).upper(), self.c["dim"] | curses.A_BOLD, w)
 
     def say(self, text, kind="ok", secs=5):
-        self.msg = (text, kind, time.time() + secs)
+        self.msg = (t(text), kind, time.time() + secs)
 
     # ---- data
 
@@ -337,8 +410,8 @@ class Manager:
         if self.was_running and not now:                   # a job has just ended: everything again
             self.data.poke("apt", "roles", "sum", "units")
             last = (_safe(host.updates) or {}).get("last") or {}
-            self.say(f"{job_name(self.was_running)}: fertig." if last.get("ok", True) else
-                     f"{job_name(self.was_running)}: hat nicht geklappt. Das Protokoll steht unter Updates.",
+            self.say(f"{job_name(self.was_running)}: " + L("fertig.", "done.") if last.get("ok", True) else
+                     f"{job_name(self.was_running)}: " + L("hat nicht geklappt. Das Protokoll steht unter Updates.", "did not work. apt's log is under Updates."),
                      "ok" if last.get("ok", True) else "err", 8)
         self.was_running = now
 
@@ -359,7 +432,7 @@ class Manager:
         x += self.put(0, x, f" {config.VERSION}", self.c["dim"])
         x += self.put(0, x, "  ·  ", self.c["line"])
         self.put(0, x, config.HOSTNAME if hasattr(config, "HOSTNAME") else os.uname().nodename, curses.A_BOLD)
-        right = f"{('https://' + s['ip'] + '/') if s.get('ip') else 'kein Netz'}   {time.strftime('%H:%M')} "
+        right = f"{('https://' + s['ip'] + '/') if s.get('ip') else L('kein Netz', 'no network')}   {time.strftime('%H:%M')} "
         self.put(0, W - len(right) - 1, right, self.c["dim"])
         self.put(1, 0, self.g("─", "-") * W, self.c["line"])
         # the pages
@@ -378,7 +451,7 @@ class Manager:
         running = self.data.get("running")
         if running:
             spin = SPIN[int(time.time() * 8) % len(SPIN)] if self.utf else "*"
-            self.put(3 + len(PAGES) * 2 + 1, 3, f"{spin} apt arbeitet", self.c["acc"])
+            self.put(3 + len(PAGES) * 2 + 1, 3, f"{spin} " + L("apt arbeitet", "apt is busy"), self.c["acc"])
             for i, line in enumerate(textwrap.wrap(job_name(running), NAV_W - 5)[:3]):
                 self.put(3 + len(PAGES) * 2 + 2 + i, 5, line, self.c["dim"])
         for y in range(2, H - 2):
@@ -395,7 +468,7 @@ class Manager:
             self.msg = None
             keys = [("1-4", "Bereich"), (self.g("↑↓", "j/k"), "wählen")] + self.page_keys() + [("?", "Hilfe"), ("q", "Ende")]
             self.hint(H - 1, 2, keys, W - 26)
-        who = "Verwalten" if self.root else "Nur lesen · sudo akari"
+        who = t("Verwalten" if self.root else "Nur lesen · sudo akari")
         self.put(H - 1, W - len(who) - 2, who, self.c["ok"] if self.root else self.c["warn"])
         if self.view:
             self.draw_view()
@@ -432,13 +505,13 @@ class Manager:
         cores = s.get("cores") or 1
         meters = []
         if s.get("load"):
-            meters.append(("Last", s["load"][0] / cores, f"{s['load'][0]:.2f}".replace(".", ","), f"{cores} {'Kern' if cores == 1 else 'Kerne'}"))
+            meters.append(("Last", s["load"][0] / cores, motd.num(f"{s['load'][0]:.2f}"), f"{cores} " + L('Kern' if cores == 1 else 'Kerne', 'core' if cores == 1 else 'cores')))
         if s.get("mem"):
             m = s["mem"]
-            meters.append(("Speicher", m["used"] / m["total"], f"{round(m['used'] / m['total'] * 100)} %", f"{human_bytes(m['used'])} von {human_bytes(m['total'])}"))
+            meters.append(("Speicher", m["used"] / m["total"], f"{round(m['used'] / m['total'] * 100)} %", f"{human_bytes(m['used'])} {L('von', 'of')} {human_bytes(m['total'])}"))
         if s.get("disk"):
             d = s["disk"]
-            meters.append(("Platte", d["used"] / d["total"], f"{round(d['used'] / d['total'] * 100)} %", f"{human_bytes(d['used'])} von {human_bytes(d['total'])}"))
+            meters.append(("Platte", d["used"] / d["total"], f"{round(d['used'] / d['total'] * 100)} %", f"{human_bytes(d['used'])} {L('von', 'of')} {human_bytes(d['total'])}"))
         for k, frac, val, note in meters:
             self.put(y, x, k, self.c["dim"])
             self.put(y, x + kw, f"{val:>6}", curses.A_BOLD)
@@ -451,9 +524,9 @@ class Manager:
         rs = self.data.get("roles") or []
         here = [r for r in rs if r["state"] in ("installed", "removing", "adding")]
         if not here:
-            self.put(y, x, "Noch keine. ", self.c["dim"])
-            self.put(y, x + 12, "2", self.c["acc"] | curses.A_BOLD)
-            self.put(y, x + 14, "zeigt, was sich hinzufügen lässt.", self.c["dim"], w - 14)
+            nx = x + self.put(y, x, "Noch keine. ", self.c["dim"])
+            self.put(y, nx, "2", self.c["acc"] | curses.A_BOLD)
+            self.put(y, nx + 2, "zeigt, was sich hinzufügen lässt.", self.c["dim"], w - (nx + 2 - x))
             y += 1
         for r in here[: max(1, h - (y - 3) - 6)]:
             g, a = self.dot("active" if r["state"] == "installed" else "activating")
@@ -474,15 +547,16 @@ class Manager:
         n = s.get("updates")
         self.put(y, x, "Updates", self.c["dim"])
         if n:
-            self.put(y, x + kw, f"{n} verfügbar", self.c["warn"] | curses.A_BOLD)
-            self.put(y, x + kw + len(f"{n} verfügbar") + 2, "4 zeigt sie", self.c["dim"])
+            avail = f"{n} " + L("verfügbar", "available")
+            self.put(y, x + kw, avail, self.c["warn"] | curses.A_BOLD)
+            self.put(y, x + kw + len(avail) + 2, "4 zeigt sie", self.c["dim"])
         else:
             self.put(y, x + kw, "aktuell" if n == 0 else "noch nicht geprüft", self.c["ok"] if n == 0 else self.c["dim"])
         y += 1
         failed = s.get("failed") or []
         self.put(y, x, "Dienste", self.c["dim"])
         if failed:
-            self.put(y, x + kw, f"{len(failed)} fehlgeschlagen: " + ", ".join(f.removesuffix(".service") for f in failed), self.c["err"], w - kw)
+            self.put(y, x + kw, f"{len(failed)} " + L("fehlgeschlagen", "failed") + ": " + ", ".join(f.removesuffix(".service") for f in failed), self.c["err"], w - kw)
         else:
             self.put(y, x + kw, "alle in Ordnung", self.c["ok"])
 
@@ -513,7 +587,7 @@ class Manager:
         for label, group in self.role_rows():
             if yy >= y + h - log_h - 1:
                 break
-            self.section(yy, x, f"{label} · {len(group)}", lw)
+            self.section(yy, x, f"{t(label)} · {len(group)}", lw)
             yy += 1
             for r in group:
                 if yy + 1 >= y + h - log_h:
@@ -530,8 +604,8 @@ class Manager:
                             "absent": (self.g("○", "o"), self.on("dim", on)), "soon": (self.g("·", "."), self.on("dim", on))}[r["state"]]
                 self.put(yy, x + 2, mark, ma)
                 self.put(yy, x + 4, r["name"], self.on("dim", on) if soon else base | curses.A_BOLD, lw - 20)
-                tag = {"installed": "übernommen" if r.get("adopted") else "da", "absent": "", "soon": "bald",
-                       "adding": "wird hinzugefügt", "removing": "wird entfernt"}[r["state"]]
+                tag = t({"installed": "übernommen" if r.get("adopted") else "da", "absent": "", "soon": "bald",
+                         "adding": "wird hinzugefügt", "removing": "wird entfernt"}[r["state"]])
                 if tag:
                     ta = self.on("acc" if r["state"] in ("adding", "removing") else "dim", on)
                     self.put(yy, x + lw - len(tag) - 1, tag, ta)
@@ -553,7 +627,7 @@ class Manager:
         if not brief:
             self.put(y, x, r["name"], curses.A_BOLD | self.c["acc"], w)
             y += 1
-            for line in textwrap.wrap(r["summary"], w)[:3]:
+            for line in textwrap.wrap(t(r["summary"]), w)[:3]:
                 self.put(y, x, line, self.c["dim"])
                 y += 1
             y += 1
@@ -569,7 +643,7 @@ class Manager:
                 g, a = self.dot(sv["active"])
                 self.put(y, x, g, a)
                 self.put(y, x + 2, sv["name"].removesuffix(".service"), 0, w - 16)
-                self.put(y, x + w - 16, STATES.get(sv["active"], sv["active"]), self.c["dim"], 16)
+                self.put(y, x + w - 16, state(sv["active"]), self.c["dim"], 16)
                 y += 1
             y += 1
         if r.get("ports") and y < end - 2:
@@ -585,16 +659,16 @@ class Manager:
                 y += 1
             y += 1
         if r.get("adopted") and y < end - 2:
-            for line in textwrap.wrap("Schon von Hand eingerichtet: als Rolle übernommen.", w)[:2]:
+            for line in textwrap.wrap(t("Schon von Hand eingerichtet: als Rolle übernommen."), w)[:2]:
                 self.put(y, x, line, self.c["dim"])
                 y += 1
             y += 1
         if r.get("app") and r["state"] == "installed" and y < end - 1:
-            self.put(y, x, "Im Browser: ", self.c["dim"])
-            self.put(y, x + 12, f"App {r['app'].capitalize()}", 0, w - 12)
+            ax = self.put(y, x, "Im Browser: ", self.c["dim"])
+            self.put(y, x + ax, L(f"App {r['app'].capitalize()}", f"the {r['app'].capitalize()} app"), 0, w - ax)
             y += 2
         if y < end:
-            act = "⏎ Entfernen" if r["state"] == "installed" else "⏎ Hinzufügen" if r["state"] == "absent" else ""
+            act = ("⏎ " + t("Entfernen")) if r["state"] == "installed" else ("⏎ " + t("Hinzufügen")) if r["state"] == "absent" else ""
             if act:
                 self.put(y, x, self.g(act, act.replace("⏎", "Enter:")), self.c["acc"] | curses.A_BOLD)
 
@@ -620,9 +694,11 @@ class Manager:
         all_ = self.data.get("units") or []
         failed = sum(1 for u in all_ if u["active"] == "failed")
         running = sum(1 for u in all_ if u["active"] == "active")
-        self.put(y, x, f"{running} laufen", curses.A_BOLD)
-        self.put(y, x + len(f"{running} laufen") + 2, f"{failed} fehlgeschlagen", self.c["err"] if failed else self.c["dim"])
-        fl = f"/ {self.filter}" + ("_" if self.filtering else "") if (self.filter or self.filtering) else "/ suchen"
+        run_s = f"{running} " + L("laufen", "running")
+        self.put(y, x, run_s, curses.A_BOLD)
+        self.put(y, x + len(run_s) + 2, f"{failed} " + L("fehlgeschlagen", "failed"), self.c["err"] if failed else self.c["dim"])
+        fl = f"/ {self.filter}" + ("_" if self.filtering else "") if (self.filter or self.filtering) else "/ " + t("suchen")
+        self.hits.append((y, x + w - len(fl), y, x + w, ("key", "/")))
         self.put(y, x + w - len(fl), fl, self.c["acc"] if self.filtering else self.c["dim"])
         y += 2
         rows = h - 2
@@ -642,8 +718,7 @@ class Manager:
             self.put(yy, x + 1, g, a)
             self.put(yy, x + 3, self.cut(u["name"].removesuffix(".service"), nw), (self.c["sel"] | curses.A_BOLD) if on else 0)
             self.put(yy, x + 4 + nw, self.cut(u.get("description") or "", w - nw - 28), self.on("dim", on))
-            sub = u["sub"] or u["active"]
-            st = f"{STATES.get(sub, sub)}{' · beim Start' if u.get('enabled') == 'enabled' else ''}"
+            st = state(u["sub"] or u["active"]) + (L(" · beim Start", " · at boot") if u.get("enabled") == "enabled" else "")
             self.put(yy, x + w - 22, st, self.on("dim", on), 22)
             self.hits.append((yy, x, yy, x + w, ("unit", top + i)))
         if not us:
@@ -664,15 +739,15 @@ class Manager:
             self.put(y + 1, x, "Läuft auch weiter, wenn der Manager zu ist.", self.c["dim"])
         else:
             n = len(apt.get("packages") or [])
-            self.put(y, x, f"{n} Update{'s' if n != 1 else ''} verfügbar" if n else "Alles aktuell", (self.c["warn"] if n else self.c["ok"]) | curses.A_BOLD)
-            self.put(y + 1, x, f"Zuletzt geprüft {ago(apt.get('checked'))}", self.c["dim"])
+            self.put(y, x, f"{n} Update{'s' if n != 1 else ''} " + L("verfügbar", "available") if n else "Alles aktuell", (self.c["warn"] if n else self.c["ok"]) | curses.A_BOLD)
+            self.put(y + 1, x, L("Zuletzt geprüft", "Last checked") + f" {ago(apt.get('checked'))}", self.c["dim"])
         auto = apt.get("auto") or {}
-        at = "automatisch: an" if auto.get("on") else "automatisch: aus" if auto.get("installed") else "automatisch: nicht eingerichtet"
+        at = L("automatisch", "automatic") + ": " + (L("an", "on") if auto.get("on") else L("aus", "off") if auto.get("installed") else L("nicht eingerichtet", "not set up"))
         self.put(y, x + w - len(at), at, self.c["ok"] if auto.get("on") else self.c["dim"])
         y += 3
         failed = last and not last.get("ok", True) and not running
         if failed:
-            self.put(y, x, f"{job_name(last.get('job'))} hat nicht geklappt ({ago(last.get('at'))}).", self.c["err"] | curses.A_BOLD)
+            self.put(y, x, f"{job_name(last.get('job'))}: " + L("hat nicht geklappt", "did not work") + f" ({ago(last.get('at'))}).", self.c["err"] | curses.A_BOLD)
             y += 2
         log_h = 10 if (running or failed) else 0
         pk = [] if running else (apt.get("packages") or [])
@@ -692,6 +767,7 @@ class Manager:
                 if on:
                     self.fill(y + i, x, w, self.c["sel"])
                 self.put(y + i, x + 1, p["name"], self.c["sel"] if on else 0, nw)
+                self.hits.append((y + i, x, y + i, x + w, ("pkg", self.top["updates"] + i)))
                 self.put(y + i, x + 2 + nw, p["from"], self.c["seldim"] if on else self.c["dim"], (w - nw) // 2 - 3)
                 self.put(y + i, x + 2 + nw + (w - nw) // 2 - 2, self.g("→ ", "> ") + p["to"], self.on("ok", on), (w - nw) // 2)
         if log_h:
@@ -719,7 +795,7 @@ class Manager:
             self.put(y + 2 + i, x + 3, line, self.c["box"])
         by = y + h - 2
         ok_label = f"  {m['ok']}  "
-        cancel = "  Abbrechen  "
+        cancel = f"  {L('Abbrechen', 'Cancel')}  "
         ox = x + w - len(ok_label) - 3
         cx = ox - len(cancel) - 2
         focus = m.get("focus", "ok")
@@ -758,7 +834,7 @@ class Manager:
     # ---- actions
 
     def ask(self, title, text, ok, act, danger=False):
-        self.modal = {"title": title, "text": text, "ok": ok, "act": act, "danger": danger, "focus": "cancel" if danger else "ok"}
+        self.modal = {"title": t(title), "text": t(text), "ok": t(ok), "act": act, "danger": danger, "focus": "cancel" if danger else "ok"}
 
     def need_root(self) -> bool:
         if self.root:
@@ -774,7 +850,7 @@ class Manager:
                 fn()
                 self.say(what)
             except Exception as e:                       # noqa: BLE001
-                self.say(str(e) or "Das hat nicht geklappt.", "err", 8)
+                self.say(t(str(e)) or "Das hat nicht geklappt.", "err", 8)
             self.data.poke(*keys)
         threading.Thread(target=run, daemon=True).start()
 
@@ -790,10 +866,12 @@ class Manager:
         if not self.need_root():
             return
         if r["state"] == "absent":
-            self.ask(f"{r['name']} hinzufügen?", f"apt installiert: {', '.join(r['packages'])}.", "Hinzufügen",
+            name = t(r["name"])
+            self.ask(L(f"{name} hinzufügen?", f"Add {name}?"), L("apt installiert", "apt installs") + f": {', '.join(r['packages'])}.", "Hinzufügen",
                      lambda: self.start_role(r, "add"))
         else:
-            self.ask(f"{r['name']} entfernen?", r.get("remove_note") or "Die Pakete der Rolle werden entfernt. Daten bleiben.",
+            name = t(r["name"])
+            self.ask(L(f"{name} entfernen?", f"Remove {name}?"), r.get("remove_note") or "Die Pakete der Rolle werden entfernt. Daten bleiben.",
                      "Entfernen", lambda: self.start_role(r, "remove"), danger=True)
 
     def start_role(self, r, action):
@@ -801,7 +879,7 @@ class Manager:
             roles.change(r["id"], action)
         except (roles.RoleError, host.HostError) as e:
             return self.say(str(e), "err")
-        self.say(f"{r['name']}: apt läuft. Das Protokoll steht unten.", "ok")
+        self.say(f"{t(r['name'])}: " + L("apt läuft. Das Protokoll steht unten.", "apt is at work. Its log is below."), "ok")
         self.data.poke("running", "roles", "apt")
 
     def apt_job(self, job):
@@ -817,7 +895,8 @@ class Manager:
             self.data.poke("running", "apt")
         if job == "install":
             n = len((self.data.get("apt") or {}).get("packages") or [])
-            self.ask("Updates installieren?", f"apt bringt {n} Paket{'e' if n != 1 else ''} auf den neuesten Stand. Dienste können dabei kurz neu starten.",
+            self.ask("Updates installieren?", L(f"apt bringt {n} Paket{'e' if n != 1 else ''} auf den neuesten Stand. Dienste können dabei kurz neu starten.",
+                                                f"apt brings {n} package{'s' if n != 1 else ''} up to date. Services may restart for a moment."),
                      "Installieren", go)
         else:
             go()
@@ -831,28 +910,30 @@ class Manager:
             return self.say("Diesen Dienst braucht Akari selbst. Er lässt sich hier nicht anhalten.", "warn")
         if not self.need_root():
             return
-        verb = {"start": "starten", "stop": "stoppen", "restart": "neu starten"}[action]
+        verb, done, en_verb, en_done = {"start": ("starten", "gestartet", "Start", "started"), "stop": ("stoppen", "gestoppt", "Stop", "stopped"),
+                                         "restart": ("neu starten", "neu gestartet", "Restart", "restarted")}[action]
         name = u["name"].removesuffix(".service")
-        go = lambda: self.background(f"{name}: {verb.replace('neu starten', 'neu gestartet').replace('starten', 'gestartet').replace('stoppen', 'gestoppt')}.",  # noqa: E731
+        go = lambda: self.background(L(f"{name}: {done}.", f"{name}: {en_done}."),  # noqa: E731
                                      lambda: services.act(u["name"], action), ("units", "sum", "roles"))
         if action == "start":
             go()
         else:
-            self.ask(f"{name} {verb}?", u.get("description") or u["name"], verb.capitalize(), go, danger=action == "stop")
+            self.ask(L(f"{name} {verb}?", f"{en_verb} {name}?"), u.get("description") or u["name"], L(verb.capitalize(), en_verb), go, danger=action == "stop")
 
     def open_log(self):
         us = self.units()
         if not us:
             return
         u = us[self.sel["services"]]
-        self.view = {"title": f"{u['name'].removesuffix('.service')} · Protokoll", "lines": [("Einen Moment …", "dim")], "top": 0, "stick": True}
+        self.view = {"title": f"{u['name'].removesuffix('.service')} · {t('Protokoll').capitalize()}", "lines": [(t("Einen Moment …"), "dim")], "top": 0, "stick": True}
         def load():
             try:
                 es = services.log(u["name"], 500)
-                lines = [(f"{time.strftime('%d.%m. %H:%M:%S', time.localtime(e['t']))}  {e['msg']}",
+                fmt = L("%d.%m. %H:%M:%S", "%b %d %H:%M:%S")
+                lines = [(f"{time.strftime(fmt, time.localtime(e['t']))}  {e['msg']}",
                           "err" if e["p"] <= 3 else "warn" if e["p"] == 4 else None) for e in es]
                 if self.view:
-                    self.view["lines"] = lines or [("Keine Einträge (oder keine Rechte, sie zu lesen: sudo akari).", "dim")]
+                    self.view["lines"] = lines or [(L("Keine Einträge (oder keine Rechte, sie zu lesen: sudo akari).", "No entries (or no right to read them: sudo akari)."), "dim")]
             except Exception as e:                       # noqa: BLE001
                 if self.view:
                     self.view["lines"] = [(str(e), "err")]
@@ -864,7 +945,7 @@ class Manager:
             return
         if not auto.get("installed"):
             return self.apt_job("auto")
-        self.background("Automatische Updates " + ("aus." if auto.get("on") else "an."), lambda: host.set_auto_updates(not auto.get("on")), ("apt",))
+        self.background(L("Automatische Updates ", "Automatic updates ") + (L("aus.", "off.") if auto.get("on") else L("an.", "on.")), lambda: host.set_auto_updates(not auto.get("on")), ("apt",))
 
     # ---- keys
 
@@ -878,7 +959,12 @@ class Manager:
         self.page = page
         self.filtering = False
 
+    KEY_OF_HINT = {"⏎": "\n", "/": "/", "c": "c", "i": "i", "a": "a", "?": "?", "q": "q"}
+
     def click(self, my, mx, double=False):
+        if self.help:
+            self.help = False
+            return None
         for y0, x0, y1, x1, what in reversed(self.hits):
             if y0 <= my <= y1 and x0 <= mx < x1:
                 kind, val = what
@@ -888,6 +974,11 @@ class Manager:
                     return None
                 if kind == "page":
                     return self.go(val)
+                if kind == "key":
+                    return self.key(self.KEY_OF_HINT[val]) if val in self.KEY_OF_HINT else None
+                if kind == "pkg":
+                    self.sel["updates"] = val
+                    return None
                 if kind in ("role", "unit"):
                     self.sel[self.page] = val
                     if double:
@@ -989,7 +1080,7 @@ class Manager:
             elif k == "a":
                 self.toggle_auto()
             elif k == "l":
-                self.view = {"title": "apt · Protokoll", "lines": [(line, None) for line in apt_log()] or [("Noch nichts.", "dim")], "top": 0, "stick": True}
+                self.view = {"title": f"apt · {t('Protokoll').capitalize()}", "lines": [(line, None) for line in apt_log()] or [(t("Noch nichts."), "dim")], "top": 0, "stick": True}
         return None
 
     # ---- the loop
@@ -1000,8 +1091,19 @@ class Manager:
         self.colours()
         self.scr.keypad(True)
         self.scr.timeout(200)
-        curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
+        curses.mousemask(curses.ALL_MOUSE_EVENTS)        # clicks and the wheel, not every move
         curses.mouseinterval(250)
+        # xterm's terminfo reads the mouse in SGR form (kmous=\E[<) but ncurses only asks for X10's (?1000);
+        # kmscon then answers in X10 and no click arrives. Ask for SGR as well, and leave it off again.
+        sys.stdout.write("\x1b[?1000h\x1b[?1006h")
+        sys.stdout.flush()
+        try:
+            self.loop()
+        finally:
+            sys.stdout.write("\x1b[?1006l\x1b[?1000l")
+            sys.stdout.flush()
+
+    def loop(self):
         if not self.root:
             self.say("Nur lesen. Zum Ändern: sudo akari (oder einfach eine Änderung wählen).", "warn", 6)
         while True:
@@ -1026,7 +1128,7 @@ def _safe(fn):
 
 def run_manager(page: str = "overview") -> int:
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("Der Manager braucht ein Terminal. Ohne: akari roles, akari status.", file=sys.stderr)
+        print(L("Der Manager braucht ein Terminal. Ohne: akari roles, akari status.", "The manager needs a terminal. Without one: akari roles, akari status."), file=sys.stderr)
         return 2
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")
@@ -1039,16 +1141,17 @@ def run_manager(page: str = "overview") -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="akari", description="Der Server-Manager von Akari OS, in der Konsole.")
+    p = argparse.ArgumentParser(prog="akari", description=L("Der Server-Manager von Akari OS, in der Konsole. Ohne Befehl: der Manager im Vollbild.",
+                                                            "Akari OS's Server-Manager, at the console. Without a command: the manager, full screen."))
     p.add_argument("--version", action="version", version=f"Akari OS {config.VERSION}")
     p.add_argument("--page", choices=[pid for pid, _ in PAGES], default="overview", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd")
-    sub.add_parser("roles", help="die Rollen und ob sie da sind")
-    r = sub.add_parser("role", help="eine Rolle hinzufügen oder entfernen")
+    sub.add_parser("roles", help=L("die Rollen und ob sie da sind", "the roles and whether each is here"))
+    r = sub.add_parser("role", help=L("eine Rolle hinzufügen oder entfernen", "add or remove a role"))
     r.add_argument("action", choices=["add", "remove"])
     r.add_argument("id")
-    r.add_argument("-y", "--yes", action="store_true", help="nicht nachfragen")
-    sub.add_parser("status", help="der Rechner auf einen Blick")
+    r.add_argument("-y", "--yes", action="store_true", help=L("nicht nachfragen", "do not ask"))
+    sub.add_parser("status", help=L("der Rechner auf einen Blick", "the machine at a glance"))
     args = p.parse_args(argv)
     if args.cmd == "roles":
         return cmd_roles(args)

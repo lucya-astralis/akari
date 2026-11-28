@@ -85,16 +85,18 @@ def _qr(text: str) -> str:
 def text(ip: str | None, waiting: bool = False) -> str:
     # agetty reads backslashes as escapes (\n is the hostname): none may come from us unescaped
     if not ip:
-        body = ["  Warte auf das Netzwerk …" if waiting else "  Noch keine Netzwerkadresse. Ist das Netzwerk verbunden?"]
+        body = ["  " + (motd.L("Warte auf das Netzwerk …", "Waiting for the network …") if waiting else
+                        motd.L("Noch keine Netzwerkadresse. Ist das Netzwerk verbunden?", "No network address yet. Is the network connected?"))]
         qr = ""
     else:
         url = f"https://{ip}/"
         if accounts.needs_setup():
             link = f"{url}?token={auth.SETUP_TOKEN}"
-            body = ["  Einrichten im Browser:", f"  {link}"]
+            body = ["  " + motd.L("Einrichten im Browser:", "Set up in a browser:"), f"  {link}"]
             qr = _qr(link)
         else:
-            body = ["  Im Browser:", f"  {url}"]
+            body = ["  " + motd.L("Im Browser:", "In a browser:"), f"  {url}",
+                    "", "  " + motd.L("Oder hier anmelden und akari eingeben.", "Or sign in here and type akari.")]
             qr = _qr(url)
     # Akari's mark beside the name and the address, as in the welcome after login (motd.py);
     # \n is the machine's name (agetty and kmscon both know it), added after escaping ours
