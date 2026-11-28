@@ -1,3 +1,16 @@
+akari (0.24.0) trixie; urgency=medium
+
+  * The Server-Manager at the console: akari, full screen, for the console on
+    the machine and over SSH. The machine at a glance, its roles, every
+    service (search, log, start, stop, restart) and the updates; apt's log
+    follows. Read-only without root; a change offers to start again with sudo.
+  * Commands: akari roles, akari role add|remove ID, akari status. The
+    welcome at the console names akari.
+  * Maximised windows keep a small gap to the edges, as snapped ones do.
+  * The roles ask whether apt works without asking apt for upgrades.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 29 Nov 2026 18:30:00 +0100
+
 akari (0.23.0) trixie; urgency=medium
 
   * Server roles, as Windows Server has them: what the machine is for, added
