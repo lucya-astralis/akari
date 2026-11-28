@@ -97,7 +97,7 @@ def info() -> dict:
         "virt": _virt(),
         "boot": _boot(),
         "disks": disks(),
-        "akari": config.VERSION,
+        "akari": config.installed_version(),
     }
 
 

@@ -16,12 +16,42 @@ from __future__ import annotations
 
 import os
 import pwd
+import re
 import time
 from pathlib import Path
 
 VERSION = "0.24.1"
 OS_NAME = "Akari OS"
 STARTED = time.time()
+
+
+def installed_version() -> str:
+    """Akari's version as it is on disk. The one version Akari OS has: akarid, the agents, the
+    console and the manager all say this one. After an update it is the new one at once, also
+    in an agent that has run since before it (VERSION is what the running code was)."""
+    try:
+        m = re.search(r'^VERSION = "([^"]+)"', Path(__file__).read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return VERSION
+
+
+def os_name() -> str:
+    """Akari OS and its version. Not os-release's PRETTY_NAME: that is akari-base's, which had a
+    number of its own (0.11) that was not Akari's."""
+    return f"{OS_NAME} {installed_version()}"
+
+
+def base() -> str:
+    """The Debian underneath: Debian 13.2 (trixie)."""
+    try:
+        v = Path("/etc/debian_version").read_text(encoding="utf-8").strip()
+        code = re.search(r"^VERSION_CODENAME=(\S+)", Path("/etc/os-release").read_text(encoding="utf-8"), re.M)
+        return f"Debian {v}" + (f" ({code.group(1)})" if code else "")
+    except OSError:
+        return "Debian"
 
 SYSTEM = Path(os.environ.get("AKARI_STATE", "/var/lib/akari"))   # extras for accounts, avatars, Lucent (root only)
 RUN = Path(os.environ.get("AKARI_RUN", "/run/user"))   # each user's runtime dir (logind), the agent's socket in it

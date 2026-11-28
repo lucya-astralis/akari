@@ -429,7 +429,7 @@ class Manager:
         # head: the mark, the name, the version and the machine; right the address and the time
         x = self.put(0, 1, self.g(" ▄█▀ ", " /// "), self.c["acc"] | curses.A_BOLD) + 1
         x += self.put(0, x, "Akari OS", curses.A_BOLD)
-        x += self.put(0, x, f" {config.VERSION}", self.c["dim"])
+        x += self.put(0, x, f" {config.installed_version()}", self.c["dim"])
         x += self.put(0, x, "  ·  ", self.c["line"])
         self.put(0, x, config.HOSTNAME if hasattr(config, "HOSTNAME") else os.uname().nodename, curses.A_BOLD)
         right = f"{('https://' + s['ip'] + '/') if s.get('ip') else L('kein Netz', 'no network')}   {time.strftime('%H:%M')} "
@@ -1143,7 +1143,7 @@ def run_manager(page: str = "overview") -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="akari", description=L("Der Server-Manager von Akari OS, in der Konsole. Ohne Befehl: der Manager im Vollbild.",
                                                             "Akari OS's Server-Manager, at the console. Without a command: the manager, full screen."))
-    p.add_argument("--version", action="version", version=f"Akari OS {config.VERSION}")
+    p.add_argument("--version", action="version", version=f"{config.os_name()} · {config.base()}")
     p.add_argument("--page", choices=[pid for pid, _ in PAGES], default="overview", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("roles", help=L("die Rollen und ob sie da sind", "the roles and whether each is here"))

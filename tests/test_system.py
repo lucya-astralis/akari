@@ -110,3 +110,13 @@ def test_right_after_boot_the_console_waits_for_the_network(monkeypatch):
     monkeypatch.setattr(accounts, "needs_setup", lambda: False)
     assert "Warte auf das Netzwerk" in console.text(None, waiting=True)
     assert "Ist das Netzwerk verbunden?" in console.text(None)
+
+
+def test_one_version_from_disk_not_os_release(monkeypatch, tmp_path):
+    """What Akari OS says it is: the version on disk (an agent from before an update says the new one), not akari-base's os-release."""
+    from akari import config
+    fake = tmp_path / "config.py"
+    fake.write_text('VERSION = "9.9.9"\n')
+    monkeypatch.setattr(config, "__file__", str(fake))
+    assert config.installed_version() == "9.9.9"
+    assert config.os_name() == "Akari OS 9.9.9"

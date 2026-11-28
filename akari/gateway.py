@@ -99,13 +99,7 @@ def _cookie(resp: Response, request: Request, token: str) -> Response:
 
 
 def _os() -> str:
-    try:
-        for line in open("/etc/os-release", encoding="utf-8"):
-            if line.startswith("PRETTY_NAME="):
-                return line.split("=", 1)[1].strip().strip('"')
-    except OSError:
-        pass
-    return config.OS_NAME
+    return config.os_name()
 
 
 # ---------- login ----------

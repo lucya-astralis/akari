@@ -100,7 +100,7 @@ def text(ip: str | None, waiting: bool = False) -> str:
             qr = _qr(url)
     # Akari's mark beside the name and the address, as in the welcome after login (motd.py);
     # \n is the machine's name (agetty and kmscon both know it), added after escaping ours
-    info = [f"{config.OS_NAME} {config.VERSION}", "\x00", "", *[l.strip() for l in body]]
+    info = [config.os_name(), "\x00", "", *[l.strip() for l in body]]
     mark = [l.replace("\x01", "").replace("\x02", "") for l in motd.LOGO]
     lines = [""]
     for i in range(max(len(mark), len(info))):

@@ -574,9 +574,9 @@
         if (!s) return;
         const set = (k, v) => { const n = $(`[data-sys="${k}"]`, el); if (n) n.textContent = v; };
         set('about-line', `Version ${s.version} · Rechner ${s.hostname}`);
-        set('osname', s.os);
+        set('osname', s.os_name || s.os);
         set('version', s.version);
-        set('os', s.os);
+        set('os', s.base ? `${s.os} · ${s.base}` : s.os);
         set('kernel', `Kernel ${s.kernel}, vom Rechner darunter`);
         set('home', `${Akari.fmtBytes(s.home_bytes)} in ${s.home}`);
         set('disk', `${Akari.fmtBytes(s.disk.used)} von ${Akari.fmtBytes(s.disk.total)} belegt`);

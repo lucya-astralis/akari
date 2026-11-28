@@ -101,16 +101,6 @@ def _du(path) -> int:
     return total
 
 
-def _os_name() -> str:
-    try:
-        for line in open("/etc/os-release", encoding="utf-8"):
-            if line.startswith("PRETTY_NAME="):
-                return line.split("=", 1)[1].strip().strip('"')
-    except OSError:
-        pass
-    return "Linux"
-
-
 def _mem() -> dict:
     info = {}
     try:
@@ -126,10 +116,10 @@ def _mem() -> dict:
 def system() -> dict:
     disk = shutil.disk_usage(config.HOME)
     return {
-        "version": config.VERSION,
+        "version": config.installed_version(),
         "name": config.NAME,
         "hostname": config.HOSTNAME,
-        "os": _os_name(),
+        "os": config.os_name(), "os_name": config.OS_NAME, "base": config.base(),
         "kernel": os.uname().release,
         "home": str(config.HOME),
         "home_bytes": _du(config.HOME),

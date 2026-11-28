@@ -112,7 +112,7 @@ async def join(lucent_url: str, code: str, ui_url: str, base_url: str | None = N
     secret = secrets.token_urlsafe(32)
     answer = await _post(f"{lucent_url}/api/connect/pair", json_body={
         "code": code.strip().upper(), "kind": "akari", "name": config.OS_NAME, "base_url": base_url,
-        "ui_url": ui_url, "version": config.VERSION, "redirect_uris": [f"{ui_url}/auth/lucent/callback"],
+        "ui_url": ui_url, "version": config.installed_version(), "redirect_uris": [f"{ui_url}/auth/lucent/callback"],
         "connector_secret": secret, "id_token_alg": "HS256"})
     data = {"issuer": str(answer["issuer"]).rstrip("/"), "lucent_url": lucent_url, "tool_id": answer.get("tool_id"),
             "client_id": answer["client_id"], "client_secret": answer["client_secret"],
@@ -182,13 +182,7 @@ def _uptime() -> str:
 
 
 def _os() -> str:
-    try:
-        for line in open("/etc/os-release", encoding="utf-8"):
-            if line.startswith("PRETTY_NAME="):
-                return line.split("=", 1)[1].strip().strip('"')
-    except OSError:
-        pass
-    return config.OS_NAME
+    return f"{config.os_name()} · {config.base()}"
 
 
 async def _figures() -> dict:
@@ -207,7 +201,7 @@ def _signed_in() -> list[accounts.Account]:
 def manifest(request: Request) -> dict:
     p = _require(request)
     return {
-        "contract": CONTRACT, "kind": "akari", "name": config.OS_NAME, "version": config.VERSION,
+        "contract": CONTRACT, "kind": "akari", "name": config.OS_NAME, "version": config.installed_version(),
         "ui_url": p["ui_url"], "description": "Desktop im Browser mit einem echten Debian darunter", "icon": ICON,
         "actions": [
             {"id": "logout-all", "label": "Alle abmelden", "danger": True,
@@ -250,7 +244,7 @@ async def status(request: Request) -> dict:
         ],
         "facts": [
             {"label": "System", "value": _os()},
-            {"label": "Version", "value": config.VERSION},
+            {"label": "Version", "value": config.installed_version()},
             {"label": "Rechner", "value": config.HOSTNAME},
             {"label": "Kernel", "value": os.uname().release},
             {"label": "Läuft seit", "value": _uptime()},
@@ -382,7 +376,7 @@ async def _page_system() -> dict:
         "title": "System",
         "sections": [
             {"id": "system", "title": "System", "kind": "kv", "size": "half", "items": [
-                {"label": "System", "value": _os()}, {"label": "Akari", "value": config.VERSION},
+                {"label": "System", "value": _os()}, {"label": "Akari", "value": config.installed_version()},
                 {"label": "Rechner", "value": config.HOSTNAME}, {"label": "Kernel", "value": os.uname().release},
                 {"label": "Läuft seit", "value": _uptime()},
                 {"label": "Lucent", "value": f"gekoppelt seit {time.strftime('%d.%m.%Y', time.localtime(p.get('paired_at', 0)))}"},
