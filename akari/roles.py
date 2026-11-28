@@ -86,7 +86,7 @@ def roles() -> list[dict]:
     have = _installed(names)
     units = sorted({u for r in ROLES if not r.get("soon") for u in r["services"]})
     active = _active(units)
-    job = host.updates().get("running") or ""
+    job = host.running() or ""
     out = []
     for r in ROLES:
         if r.get("soon"):

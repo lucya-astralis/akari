@@ -253,6 +253,11 @@ def upgradable() -> list[dict]:
     return out
 
 
+def running() -> str | None:
+    """The job apt is doing right now, cheaply (no apt list): for the roles and the console's manager."""
+    return _state().get("job") if _unit().get("ActiveState") in ("active", "activating", "deactivating") else None
+
+
 def updates() -> dict:
     u, s = _unit(), _state()
     running = u.get("ActiveState") in ("active", "activating", "deactivating")

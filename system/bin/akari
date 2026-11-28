@@ -1,0 +1,5 @@
+#!/bin/sh
+# Akari OS: the Server-Manager at the console and its commands (akari/manager.py).
+#   akari                      the manager, full screen
+#   akari roles | role add|remove ID | status
+exec /usr/bin/python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/akari"); from akari.manager import main; sys.exit(main(sys.argv[1:]))' "$@"

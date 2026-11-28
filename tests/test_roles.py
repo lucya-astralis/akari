@@ -34,7 +34,7 @@ def test_a_role_is_there_with_its_metapackage_or_its_packages(monkeypatch):
             out = "\n".join("active" for _ in cmd[2:]) + "\n"
         return subprocess.CompletedProcess(cmd, 0, out, "")
     monkeypatch.setattr(roles.subprocess, "run", run)
-    monkeypatch.setattr(host, "updates", lambda: {"running": "role:files:add"})
+    monkeypatch.setattr(host, "running", lambda: "role:files:add")
     by = {r["id"]: r for r in roles.roles()}
     assert by["container"]["state"] == "installed" and by["container"]["adopted"] is True
     assert by["files"]["state"] == "adding"

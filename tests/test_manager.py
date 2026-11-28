@@ -1,0 +1,155 @@
+"""The Server-Manager at the console (manager.py): its commands, and its keys on a screen that is not there."""
+import collections
+import curses
+
+import pytest
+
+from akari import host, manager, roles
+
+
+def test_job_names_say_what_apt_does():
+    assert manager.job_name("role:files:add") == "Dateiserver hinzufügen"
+    assert manager.job_name("role:container:remove") == "Container-Host entfernen"
+    assert manager.job_name("check") == "Updates prüfen"
+    assert manager.job_name(None) == ""
+
+
+def test_sizes_and_times_read_as_german():
+    assert manager.human_bytes(1_500_000_000) == "1,5 GB"
+    assert manager.human_bytes(None) == "–"
+    assert manager.ago(None) == "noch nie"
+
+
+def test_roles_are_listed(monkeypatch, capsys):
+    monkeypatch.setattr(roles, "roles", lambda: [
+        {"id": "container", "name": "Container-Host", "state": "installed", "adopted": True},
+        {"id": "files", "name": "Dateiserver", "state": "absent"},
+        {"id": "vpn", "name": "VPN", "state": "soon"}])
+    assert manager.main(["roles"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("● container") and "übernommen" in out[0]
+    assert out[1].startswith("○ files") and out[2].endswith("bald")
+
+
+def test_changing_a_role_needs_root_and_a_real_role(monkeypatch, capsys):
+    monkeypatch.setattr(manager, "is_root", lambda: False)
+    assert manager.main(["role", "add", "files"]) == 1
+    assert "sudo" in capsys.readouterr().err
+    assert manager.main(["role", "add", "gaming"]) == 2        # still to come: refused before anything else
+
+
+def test_a_role_change_starts_apt_and_follows_it(monkeypatch, capsys):
+    monkeypatch.setattr(manager, "is_root", lambda: True)
+    started = []
+    monkeypatch.setattr(roles, "change", lambda rid, act: started.append((rid, act)))
+    monkeypatch.setattr(manager, "_wait_for_apt", lambda: True)
+    assert manager.main(["role", "remove", "files", "-y"]) == 0
+    assert started == [("files", "remove")]
+    assert "Fertig" in capsys.readouterr().out
+
+
+class Screen:
+    """Enough of a curses window for drawing and keys, without a terminal."""
+
+    def __init__(self, h=40, w=120):
+        self.h, self.w, self.text = h, w, {}
+
+    def getmaxyx(self):
+        return self.h, self.w
+
+    def addstr(self, y, x, s, attr=0):
+        if x + len(s) > self.w:
+            raise curses.error
+        self.text[(y, x)] = s
+
+    def erase(self):
+        self.text = {}
+
+    def screen(self):
+        return "\n".join(" ".join(s for (yy, _), s in sorted(self.text.items()) if yy == y) for y in range(self.h))
+
+
+@pytest.fixture()
+def mgr(monkeypatch):
+    monkeypatch.setattr(manager, "is_root", lambda: False)
+    m = manager.Manager(Screen())
+    m.c = collections.defaultdict(int)
+    m.data.values.update({
+        "sum": {"cores": 2, "load": [0.5, 0.4, 0.3], "mem": {"total": 4e9, "used": 1e9}, "disk": {"total": 1e11, "used": 2.5e10},
+                "updates": 3, "failed": [], "ip": "10.0.0.5", "uptime_text": "2 Std."},
+        "roles": [{"id": "container", "name": "Container-Host", "state": "installed", "summary": "Docker.", "packages": ["docker.io"],
+                   "services": [{"name": "docker.service", "active": "active"}], "ports": [], "app": "docker", "adopted": False},
+                  {"id": "files", "name": "Dateiserver", "state": "absent", "summary": "Samba.", "packages": ["samba", "wsdd2"],
+                   "services": [], "ports": ["445/tcp"], "app": None},
+                  {"id": "vpn", "name": "VPN", "state": "soon", "summary": "WireGuard."}],
+        "running": None,
+    })
+    return m
+
+
+def test_every_page_draws(mgr):
+    for pid, label in manager.PAGES:
+        mgr.go(pid)
+        mgr.draw()
+        assert label in mgr.scr.screen()
+    mgr.go("overview")
+    mgr.draw()
+    s = mgr.scr.screen()
+    assert "https://10.0.0.5/" in s and "Container-Host" in s and "3 verfügbar" in s and "Nur lesen" in s
+
+
+def test_a_change_without_root_offers_sudo(mgr):
+    mgr.key("2")
+    assert mgr.page == "roles"
+    mgr.key(curses.KEY_DOWN)                         # the file server, which can be added
+    mgr.key("\n")
+    assert mgr.modal and mgr.modal["ok"] == "Mit sudo"
+    with pytest.raises(manager.Reexec) as e:
+        mgr.key("\n")
+    assert e.value.page == "roles"
+
+
+def test_adding_a_role_as_root_asks_then_starts(mgr, monkeypatch):
+    mgr.root = True
+    started = []
+    monkeypatch.setattr(roles, "change", lambda rid, act: started.append((rid, act)))
+    mgr.go("roles")
+    mgr.key(curses.KEY_DOWN)
+    mgr.key("\n")
+    assert mgr.modal["title"] == "Dateiserver hinzufügen?" and "samba" in mgr.modal["text"]
+    mgr.key("\n")
+    assert started == [("files", "add")] and mgr.modal is None
+
+
+def test_taking_away_starts_on_cancel(mgr, monkeypatch):
+    mgr.root = True
+    monkeypatch.setattr(roles, "change", lambda *a: pytest.fail("not asked for"))
+    mgr.go("roles")
+    mgr.key("\n")                                    # the container host: remove, the safe button first
+    assert mgr.modal["danger"] and mgr.modal["focus"] == "cancel"
+    mgr.key("\n")
+    assert mgr.modal is None
+
+
+def test_nothing_starts_while_apt_works(mgr, monkeypatch):
+    mgr.root = True
+    mgr.data.values["running"] = "check"
+    monkeypatch.setattr(host, "start", lambda *a: pytest.fail("apt is busy"))
+    mgr.go("updates")
+    mgr.key("c")
+    assert mgr.modal is None and "apt arbeitet" in mgr.msg[0]
+
+
+def test_q_ends_and_tab_goes_round(mgr):
+    mgr.key("\t")
+    assert mgr.page == "roles"
+    mgr.key(curses.KEY_BTAB)
+    mgr.key(curses.KEY_BTAB)
+    assert mgr.page == "updates"
+    assert mgr.key("q") is False
+
+
+def test_too_small_says_so(mgr):
+    mgr.scr.w = 40
+    mgr.draw()
+    assert "zu klein" in mgr.scr.screen()

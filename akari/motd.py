@@ -192,6 +192,7 @@ def lines() -> list[str]:
         ("Dienste", services()),
         ("Docker", docker()),
         ("Lucent", lucent()),
+        ("Verwalten", f"{WHITE}akari{RESET}{DIM} · Rollen, Dienste, Updates{RESET}"),
     ]
     info = [(f"{KEY}{k:<11}{RESET} {v}" if k else v) for k, v in rows if v or not k]
     logo = [l.replace("\x01", VIOLET).replace("\x02", WHITE) + RESET for l in LOGO]
