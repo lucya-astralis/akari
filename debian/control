@@ -156,6 +156,7 @@ Depends: ${misc:Depends},
          fastfetch,
          fontconfig,
          kmscon
+Recommends: msedit
 Description: zsh as Akari OS sets it up: oh-my-zsh, powerlevel10k, fastfetch
  The shell of Akari OS, for the terminal in the browser and for ssh:
  oh-my-zsh and powerlevel10k on fixed versions, read-only in /usr/share,

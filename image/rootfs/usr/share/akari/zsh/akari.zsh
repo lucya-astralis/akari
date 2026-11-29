@@ -60,3 +60,11 @@ fi
 
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=243'
 alias ll='ls -lah --color=auto' la='ls -A --color=auto'
+
+# the editor is Microsoft Edit (msedit, from Akari's archive): edit opens it, and,
+# cheekily, nano too. The real nano is still there: command nano, or \nano.
+if (( $+commands[msedit] )); then
+  export EDITOR=msedit VISUAL=msedit
+  alias edit=msedit nano=msedit
+  alias sudo='sudo '              # so that sudo nano … opens it too (the space lets zsh expand the next word)
+fi
