@@ -23,6 +23,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from . import accounts, config, host, motd, services
 
@@ -445,6 +446,61 @@ def firewallcmd(args) -> int:
     return keep_or_revert(firewall, "firewall")
 
 
+def plancmd(args) -> int:
+    from . import firewall, netcfg, plan
+    act = args.action or "show"
+    if act == "show":
+        try:
+            text = plan.write(plan.export())
+        except Exception as e:                       # noqa: BLE001  e.g. not readable without root
+            return fail(e)
+        if args.file and args.file != "-":
+            Path(args.file).write_text(text, encoding="utf-8")
+            print(L(f"Geschrieben: {args.file}", f"Written: {args.file}"))
+        else:
+            print(text, end="")
+        if not is_root():
+            print(L("# (ohne Root fehlen die SSH-Schlüssel der Konten)", "# (without root the accounts' SSH keys are missing)"), file=sys.stderr)
+        return 0
+    if not args.file:
+        print(L("Welcher Bauplan? akari plan", "Which plan? akari plan") + f" {act} DATEI", file=sys.stderr)
+        return 2
+    try:
+        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        want = plan.read(text)
+        ask_pw = (lambda name: new_password(name) or (_ for _ in ()).throw(plan.PlanError(L("Nichts geändert.", "Nothing changed.")))) if sys.stdin.isatty() else None
+        todo = plan.steps(want, ask_pw)
+    except (OSError, plan.PlanError, netcfg.NetError, firewall.FirewallError, ValueError) as e:
+        return fail(e)
+    if not todo:
+        print(L("Nichts zu tun: der Rechner ist schon so.", "Nothing to do: the machine is so already."))
+        return 0
+    mark = {"add": "+", "remove": "-", "change": "~"}
+    for st in todo:
+        print(f"  {mark[st.kind]} {_t(st.what)}" + (f"{motd.DIM}  ({L('wartet auf Behalten', 'waits to be kept')}){motd.RESET}" if st.waits else ""))
+    if act == "diff":
+        return 0
+    if not need_root():
+        return 1
+    if not ask(L(f"{len(todo)} Schritte anwenden?", f"Apply {len(todo)} steps?"), args.yes):
+        print(L("Nichts geändert.", "Nothing changed."))
+        return 1
+    failed = 0
+    for st in todo:
+        print(f"{motd.KEY}›{motd.RESET} {_t(st.what)}")
+        try:
+            st.run()
+        except Exception as e:                       # noqa: BLE001  one step that fails does not stop the others
+            failed += 1
+            print(f"  {_t(str(e))}", file=sys.stderr)
+            continue
+        if st.waits:
+            if keep_or_revert(firewall if st.waits == "firewall" else netcfg, st.waits) != 0:
+                failed += 1
+    print(L("Fertig.", "Done.") if not failed else L(f"Fertig, {failed} Schritte nicht.", f"Done, {failed} steps not."))
+    return 0 if not failed else 1
+
+
 def keep_or_revert(netcfg, cmd: str = "network") -> int:
     """Ask, here, whether the change stays; no answer in time (or the connection gone) and the timer takes it back."""
     import select
@@ -523,6 +579,10 @@ def register(sub) -> dict:
     n.add_argument("--address", help="192.168.1.10/24")
     n.add_argument("--gateway", help="192.168.1.1")
     n.add_argument("--dns", help="1.1.1.1,9.9.9.9")
+    b = sub.add_parser("plan", help=L("der Bauplan des Rechners: show, diff DATEI, apply DATEI", "the machine's plan: show, diff FILE, apply FILE"))
+    b.add_argument("action", choices=["show", "diff", "apply"], nargs="?", default="show")
+    b.add_argument("file", nargs="?", help=L("eine .toml-Datei, - für stdin", "a .toml file, - for stdin"))
+    b.add_argument("-y", "--yes", action="store_true")
     w = sub.add_parser("firewall", help=L("Firewall: status, on, off, allow PORT, deny PORT, ping on|off", "firewall: status, on, off, allow PORT, deny PORT, ping on|off"))
     w.add_argument("action", choices=["status", "on", "off", "allow", "deny", "ping", "keep", "revert"], nargs="?", default="status")
     w.add_argument("value", nargs="?", help="25565/tcp, 8000-8010/udp, on|off")
@@ -532,4 +592,4 @@ def register(sub) -> dict:
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
     return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
-            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "reboot": power, "poweroff": power}
+            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "reboot": power, "poweroff": power}

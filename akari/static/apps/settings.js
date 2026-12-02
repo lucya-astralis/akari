@@ -498,6 +498,66 @@
         }
       });
 
+      /* the plan (plan.py): this machine as one file, and another file made true here */
+      let planText = '', planNew = null;
+      const planBox = () => $('[data-plan]', el);
+      const showPlanText = async () => {
+        try { planText = (await Akari.api('/api/plan')).text; } catch { return; }
+        planBox().innerHTML = `<pre class="up__log plan__text" translate="no">${esc(planText)}</pre>`;
+      };
+      const downloadPlan = async () => {
+        try { planText = (await Akari.api('/api/plan')).text; } catch { return; }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([planText], { type: 'application/toml' }));
+        a.download = `${Akari.system?.hostname || 'akari'}.toml`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      };
+      const MARK = { add: '+', remove: '−', change: '~' };
+      const showSteps = steps => {
+        const needs = steps.flatMap(s => s.needs).filter(n => n.startsWith('password:')).map(n => n.slice(9));
+        planBox().innerHTML = steps.length ? `<span class="f-label grp__label">${esc(Akari.t('Was sich ändern würde'))} · ${steps.length}</span>
+          <div class="grp">${steps.map(s => `<div class="opt"><span class="opt__txt"><b><span class="plan__mark plan__mark--${s.kind}">${MARK[s.kind]}</span> ${esc(Akari.t(s.what))}</b>
+            ${s.waits ? `<small>${esc(Akari.t('wartet danach darauf, behalten zu werden'))}</small>` : ''}</span></div>`).join('')}</div>
+          ${needs.length ? `<div class="grp grp--form">${needs.map(n => `<label class="f-field"><span>${esc(Akari.t('Passwort für das neue Konto'))} <b translate="no">${esc(n)}</b></span><input class="f-input" type="password" data-plan-pw="${esc(n)}" autocomplete="new-password"></label>`).join('')}</div>` : ''}
+          <div class="sh__foot"><button class="f-btn" data-plan-cancel>${esc(Akari.t('Abbrechen'))}</button><button class="f-btn f-btn--primary" data-plan-apply>${esc(Akari.t('Anwenden'))}</button></div>`
+          : `<div class="grp"><div class="opt"><span class="opt__txt"><b>${esc(Akari.t('Nichts zu tun: der Rechner ist schon so.'))}</b></span></div></div>`;
+      };
+      const pickPlan = () => {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.toml,text/plain';
+        inp.onchange = async () => {
+          const f = inp.files[0]; if (!f) return;
+          planNew = await f.text();
+          try { showSteps((await Akari.api('/api/plan/diff', { method: 'POST', json: { text: planNew } })).steps); } catch { planNew = null; }
+        };
+        inp.click();
+      };
+      const applyPlan = async b => {
+        const passwords = {};
+        el.querySelectorAll('[data-plan-pw]').forEach(i => { passwords[i.dataset.planPw] = i.value; });
+        b.disabled = true; b.textContent = Akari.t('läuft …');
+        let r; try { r = await Akari.api('/api/plan/apply', { method: 'POST', json: { text: planNew, passwords } }); } catch { b.disabled = false; return; }
+        planNew = null;
+        const waits = Object.entries(r.pending).filter(([, v]) => v).map(([k]) => k);
+        planBox().innerHTML = `<div class="grp">${r.done.map(w => `<div class="opt"><span class="opt__txt"><b>✓ ${esc(Akari.t(w))}</b></span></div>`).join('')}
+          ${r.failed.map(f => `<div class="opt"><span class="opt__txt"><b class="is-err">✗ ${esc(Akari.t(f.what))}</b><small>${esc(Akari.t(f.error))}</small></span></div>`).join('')}</div>
+          ${waits.length ? `<div class="grp net__wait"><div class="opt"><span class="opt__txt"><b>${esc(Akari.t('Firewall und Netzwerk: behalten?'))}</b><small>${esc(Akari.t('Sonst geht es in 90 Sekunden von selbst zurück.'))}</small></span>
+            <span class="net__acts"><button class="f-btn f-btn--sm f-btn--primary" data-plan-keep="${waits.join(',')}">${esc(Akari.t('Behalten'))}</button></span></div></div>` : ''}`;
+      };
+      el.addEventListener('click', async e => {
+        const b = e.target.closest('[data-plan-show], [data-plan-get], [data-plan-put], [data-plan-cancel], [data-plan-apply], [data-plan-keep]'); if (!b) return;
+        if ('planShow' in b.dataset) return showPlanText();
+        if ('planGet' in b.dataset) return downloadPlan();
+        if ('planPut' in b.dataset) return pickPlan();
+        if ('planCancel' in b.dataset) { planNew = null; planBox().innerHTML = ''; return; }
+        if ('planApply' in b.dataset) return applyPlan(b);
+        if (b.dataset.planKeep) {
+          for (const w of b.dataset.planKeep.split(',')) await Akari.api(w === 'firewall' ? '/api/firewall/keep' : '/api/host/network/keep', { method: 'POST' }).catch(() => {});
+          b.closest('.net__wait').remove();
+        }
+      });
+
       /* firewall (firewall.py): what may come in; a change waits to be kept, as the network's does */
       let fw = null, fwTick = null;
       const loadFw = async () => {

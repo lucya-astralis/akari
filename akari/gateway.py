@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, firewall, host, lucent, netcfg, roles, services, shares, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, firewall, host, lucent, netcfg, plan, roles, services, shares, software, ssh
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -477,6 +477,55 @@ async def host_network(request: Request) -> dict:
     out["pending"] = netcfg.pending() if me.admin else None
     out["admin"] = me.admin
     return out
+
+
+# ---------- the plan (plan.py) ----------
+
+class PlanIn(BaseModel):
+    text: str
+    passwords: dict[str, str] = {}
+
+
+def _steps(st) -> list[dict]:
+    return [{"area": s.area, "what": s.what, "kind": s.kind, "waits": s.waits, "needs": s.needs} for s in st]
+
+
+@app.get("/api/plan")
+async def get_plan(request: Request) -> dict:
+    _admin(request)
+    return {"text": await asyncio.to_thread(lambda: plan.write(plan.export()))}
+
+
+@app.post("/api/plan/diff")
+async def plan_diff(body: PlanIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return {"steps": _steps(await asyncio.to_thread(plan.steps, plan.read(body.text)))}
+    except (plan.PlanError, netcfg.NetError, firewall.FirewallError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/plan/apply")
+async def plan_apply(body: PlanIn, request: Request) -> dict:
+    """Every step in order; one that fails does not stop the rest. Firewall and network then wait to be kept."""
+    _admin(request)
+    def run() -> dict:
+        def password(name: str) -> str:
+            if not body.passwords.get(name):
+                raise plan.PlanError(f"Konto {name}: ohne Passwort nicht angelegt.")
+            return body.passwords[name]
+        done, failed = [], []
+        for s in plan.steps(plan.read(body.text), password):
+            try:
+                s.run()
+                done.append(s.what)
+            except Exception as e:                   # noqa: BLE001
+                failed.append({"what": s.what, "error": str(e)})
+        return {"done": done, "failed": failed, "pending": {"firewall": bool(firewall.pending()), "network": bool(netcfg.pending())}}
+    try:
+        return await asyncio.to_thread(run)
+    except (plan.PlanError, netcfg.NetError, firewall.FirewallError, ValueError) as e:
+        raise HTTPException(400, str(e))
 
 
 class FirewallIn(BaseModel):

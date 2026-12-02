@@ -828,6 +828,13 @@
           <div class="opt"><span class="opt__txt"><b>Neu starten</b><small>Alle Sitzungen enden; Akari OS ist nach etwa einer Minute wieder da.</small></span><button class="f-btn f-btn--sm" data-power="reboot"><svg><use href="#i-refresh"/></svg>Neu starten</button></div>
           <div class="opt"><span class="opt__txt"><b>Ausschalten</b><small>Wieder an geht es nur am Gerät oder in der VM-Verwaltung.</small></span><button class="f-btn f-btn--sm f-btn--danger" data-power="poweroff"><svg><use href="#i-power"/></svg>Ausschalten</button></div>
         </div>
+        <span class="f-label grp__label" data-host-admin hidden>Bauplan</span>
+        <div class="grp" data-host-admin hidden>
+          <div class="opt"><span class="opt__txt"><b>Bauplan dieses Rechners</b><small>Name, Zeit, Rollen, Konten, Freigaben, Firewall und Netzwerk als eine Datei. Auf einem anderen Rechner angewendet, wird er genauso. Ohne Passwörter.</small></span>
+            <span class="net__acts"><button class="f-btn f-btn--sm" data-plan-show>Ansehen</button><button class="f-btn f-btn--sm" data-plan-get><svg><use href="#i-down"/></svg>Herunterladen</button>
+            <button class="f-btn f-btn--sm f-btn--primary" data-plan-put><svg><use href="#i-up-load"/></svg>Anwenden …</button></span></div>
+        </div>
+        <div data-plan></div>
       </section>
     </main>
   </div>

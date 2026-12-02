@@ -1806,4 +1806,7 @@ button.w-mon__item{ cursor:pointer }
 .fw__new{ grid-template-columns:1fr 1fr 1fr; column-gap:var(--s-4) }
 .fw__new .sh__foot{ grid-column:1 / -1 }
 .fw__docker{ margin-top:var(--s-4) }
+.plan__text{ max-height:420px; margin-top:var(--s-4); white-space:pre; border:var(--hair) solid var(--line); border-radius:var(--r-card) }
+.plan__mark{ display:inline-block; width:1.2em; font-family:var(--mono); color:var(--text-dim) }
+.plan__mark--add{ color:var(--ok) } .plan__mark--remove{ color:var(--err) } .plan__mark--change{ color:var(--warn) }
 .sh__where{ font:400 var(--fs-chrome-sm)/1.4 var(--mono) }

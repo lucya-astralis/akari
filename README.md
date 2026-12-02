@@ -42,7 +42,11 @@ akari user list | add NAME [--admin] | remove NAME | passwd NAME | admin NAME on
 akari service list [--failed] | status | start | stop | restart | enable | disable | log NAME
 akari update [status] | check | install | auto on|off
 akari host [name NEU] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
-akari network · akari status · akari reboot · akari poweroff
+akari share list | set NAME [--users a,b] [--read-only on] [--guest on] | remove NAME
+akari network [set PORT --dhcp | --address A/24 --gateway G] [--dns D] · keep · revert
+akari firewall [on|off] · allow PORT [--from lan] · deny PORT · keep · revert
+akari plan [show] | diff DATEI | apply DATEI      der Bauplan des Rechners (docs/bauplan-und-flotte.md)
+akari status · akari reboot · akari poweroff
 ```
 
 Schauen darf jeder, ändern braucht Root (`sudo akari …`). Es ist derselbe Code wie
