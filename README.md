@@ -47,6 +47,7 @@ akari network [set PORT --dhcp | --address A/24 --gateway G] [--dns D] · keep �
 akari firewall [on|off] · allow PORT [--from lan] · deny PORT · keep · revert
 akari plan [show] | diff DATEI | apply DATEI      der Bauplan des Rechners (docs/bauplan-und-flotte.md)
 akari stack show | diff | apply STACK.toml [--only NAME]   mehrere Rechner aus einer Datei, über SSH
+akari fleet [list] | accept CODE | reject | remove NAME · hier: sudo akari fleet join LEITER | leave
 akari status · akari reboot · akari poweroff
 ```
 

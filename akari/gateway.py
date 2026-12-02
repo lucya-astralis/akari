@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, firewall, host, lucent, netcfg, plan, roles, services, shares, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -78,9 +78,10 @@ async def door(request: Request, call_next):
     if path == "/login.html":
         return _secure(FileResponse(config.STATIC / "login.html", media_type="text/html"))
     if path.startswith("/api/"):
-        if request.method not in ("GET", "HEAD") and not auth.same_origin(request):
+        open_ = path in ("/api/fleet/key", "/api/fleet/join")    # a machine asking to join: no cookie, so nothing to forge
+        if request.method not in ("GET", "HEAD") and not open_ and not auth.same_origin(request):
             return _secure(JSONResponse({"detail": "Fremde Herkunft."}, 403))
-        if not path.startswith(("/api/login", "/api/avatars/")) and not auth.current(request):
+        if not open_ and not path.startswith(("/api/login", "/api/avatars/")) and not auth.current(request):
             return _secure(JSONResponse({"detail": "Nicht angemeldet."}, 401))
     return _secure(await call_next(request))
 
@@ -477,6 +478,59 @@ async def host_network(request: Request) -> dict:
     out["pending"] = netcfg.pending() if me.admin else None
     out["admin"] = me.admin
     return out
+
+
+# ---------- the fleet (fleet.py) ----------
+
+class JoinIn(BaseModel):
+    name: str
+    host: str
+    port: int = 22
+    host_key: str
+
+
+@app.get("/api/fleet/key")
+async def fleet_key() -> dict:
+    """The fleet's public key: what a machine that joins lets in."""
+    return {"key": await asyncio.to_thread(fleet.key), "name": config.HOSTNAME}
+
+
+@app.post("/api/fleet/join")
+async def fleet_join(body: JoinIn) -> dict:
+    try:
+        return await asyncio.to_thread(fleet.ask_to_join, body.name, body.host, body.port, body.host_key)
+    except fleet.FleetError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/fleet")
+async def fleet_list(request: Request) -> dict:
+    _admin(request)
+    return {"machines": await asyncio.to_thread(fleet.overview), "requests": fleet.requests(), "name": config.HOSTNAME}
+
+
+@app.post("/api/fleet/{what}/{rid}")
+async def fleet_decide(what: str, rid: str, request: Request) -> dict:
+    """accept or reject a request to join; remove a machine; update: its updates, installed over SSH."""
+    _admin(request)
+    try:
+        if what == "accept":
+            return await asyncio.to_thread(fleet.accept, rid)
+        if what == "reject":
+            fleet.reject(rid)
+        elif what == "remove":
+            fleet.remove(rid)
+        elif what == "update":
+            m = next((x for x in fleet.members() if x["name"] == rid), None)
+            if not m:
+                raise fleet.FleetError("Diesen Rechner gibt es in der Flotte nicht.")
+            r = await asyncio.to_thread(fleet.ssh, m, "update", "install", "-y", timeout=1800)
+            return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr).strip().splitlines()[-20:]}
+        else:
+            raise HTTPException(404)
+    except fleet.FleetError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 # ---------- the plan (plan.py) ----------

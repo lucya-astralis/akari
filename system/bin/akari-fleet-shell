@@ -1,0 +1,4 @@
+#!/bin/sh
+# Akari OS: what the fleet's leader may run here, nothing else (akari/fleet.py, shell()).
+# authorized_keys of akari-fleet: restrict,command="/usr/bin/akari-fleet-shell" <the leader's key>
+exec /usr/bin/python3 -I -c 'import os, sys; sys.path.insert(0, "/usr/lib/akari"); from akari import fleet; sys.exit(fleet.shell(os.environ.get("SSH_ORIGINAL_COMMAND")))'

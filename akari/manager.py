@@ -227,7 +227,22 @@ def cmd_role(args) -> int:
     return 0 if ok else 1
 
 
-def cmd_status(_args) -> int:
+def status_json() -> dict:
+    """What the fleet's leader shows of this machine (fleet.status)."""
+    s = host.summary()
+    rs = roles.roles()
+    return {"version": config.installed_version(), "base": config.base(), "hostname": os.uname().nodename,
+            "load": s.get("load"), "cores": s.get("cores"), "mem": s.get("mem"), "disk": s.get("disk"), "uptime": s.get("uptime"),
+            "updates": s.get("updates"), "failed": s.get("failed") or [], "running": host.running(),
+            "roles": [{"id": r["id"], "name": r["name"], "ok": all(x["active"] == "active" for x in r.get("services", []))}
+                      for r in rs if r["state"] == "installed"]}
+
+
+def cmd_status(args) -> int:
+    if getattr(args, "json", False):
+        import json
+        print(json.dumps(status_json()))
+        return 0
     print("\n".join(motd.lines()))
     here = [t(r["name"]) for r in roles.roles() if r["state"] == "installed"]
     print(f"  {t('Rollen'):<14} {', '.join(here) if here else L('keine', 'none')}\n")
@@ -1404,7 +1419,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("action", choices=["add", "remove"])
     r.add_argument("id")
     r.add_argument("-y", "--yes", action="store_true", help=L("nicht nachfragen", "do not ask"))
-    sub.add_parser("status", help=L("der Rechner auf einen Blick", "the machine at a glance"))
+    st = sub.add_parser("status", help=L("der Rechner auf einen Blick", "the machine at a glance"))
+    st.add_argument("--json", action="store_true", help=L("für die Flotte", "for the fleet"))
     from . import cli
     more = cli.register(sub)
     args = p.parse_args(argv)

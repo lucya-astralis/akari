@@ -534,6 +534,80 @@ def stackcmd(args) -> int:
     return 0 if all(code == 0 for _, code in results) else 1
 
 
+def fleetcmd(args) -> int:
+    """The fleet: this machine's machines (leader), or this machine joining one (member). fleet.py."""
+    from . import fleet
+    act = args.action or "list"
+    try:
+        if act == "list":
+            ms = fleet.overview() if is_root() else [{"name": m["name"], "host": m["host"], "reachable": None} for m in fleet.members()]
+            if not ms:
+                print(L("Noch keine Rechner. Auf einem neuen: sudo akari fleet join ", "No machines yet. On a new one: sudo akari fleet join ") + os.uname().nodename)
+            word = {True: L("erreichbar", "reachable"), False: L("nicht erreichbar", "not reachable"), None: "?"}
+            table([[m["name"], m["host"], word[m.get("reachable")], m.get("version") or "",
+                    (L(f"{m['updates']} Updates", f"{m['updates']} updates") if m.get("updates") else "") if m.get("reachable") else _t(m.get("error") or "")]
+                   for m in ms], [L("Rechner", "Machine"), "Host", L("Zustand", "State"), "Akari", ""])
+            for r in fleet.requests() if is_root() else []:
+                print(L(f"Möchte beitreten: {r['name']} ({r['host']}), Code {r['code']}: akari fleet accept {r['code'].replace(' ', '')}",
+                        f"Wants to join: {r['name']} ({r['host']}), code {r['code']}: akari fleet accept {r['code'].replace(' ', '')}"))
+            return 0
+        if not need_root():
+            return 1
+        if act == "accept":
+            m = fleet.accept(args.target or "")
+            print(L(f"{m['name']} gehört jetzt zur Flotte.", f"{m['name']} is in the fleet now."))
+        elif act == "reject":
+            fleet.reject(args.target or "")
+            print(L("Abgelehnt.", "Rejected."))
+        elif act == "remove":
+            fleet.remove(args.target or "")
+            print(L(f"{args.target} gehört nicht mehr zur Flotte. Dort: sudo akari fleet leave", f"{args.target} is not in the fleet any more. There: sudo akari fleet leave"))
+        elif act == "leave":
+            fleet.leave()
+            print(L("Kein Leiter kommt mehr herein (akari-fleet ist weg).", "No leader gets in any more (akari-fleet is gone)."))
+        elif act == "join":
+            return _join(fleet, args)
+    except fleet.FleetError as e:
+        return fail(e)
+    return 0
+
+
+def _join(fleet, args) -> int:
+    """This machine joins LEADER's fleet: it lets the leader's key in, then asks, and both show the code."""
+    import json
+    import ssl
+    import urllib.request
+    if not args.target:
+        return fail(L("Welcher Leiter? sudo akari fleet join LEITER", "Which leader? sudo akari fleet join LEADER"))
+    base = args.target if args.target.startswith("https://") else f"https://{args.target}"
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE        # Akari's own certificate: the code below is the check
+    def call(path, body=None):
+        req = urllib.request.Request(base.rstrip("/") + path, data=json.dumps(body).encode() if body else None,
+                                     headers={"Content-Type": "application/json"}, method="POST" if body else "GET")
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=15) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise fleet.FleetError(json.loads(e.read() or b"{}").get("detail") or str(e)) from None
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise fleet.FleetError(L(f"{base} antwortet nicht: {e}", f"{base} does not answer: {e}")) from None
+    lead = call("/api/fleet/key")
+    mine = fleet.host_key()
+    print(L(f"Leiter: {lead['name']}", f"Leader: {lead['name']}"))
+    if not ask(L(f"{lead['name']} darf dann akari auf diesem Rechner ausführen. Beitreten?", f"{lead['name']} may then run akari on this machine. Join?"), args.yes):
+        print(L("Nichts geändert.", "Nothing changed."))
+        return 1
+    fleet.allow(lead["key"])
+    addr = args.address or motd.address() or os.uname().nodename
+    r = call("/api/fleet/join", {"name": os.uname().nodename, "host": addr, "port": args.port, "host_key": mine})
+    here = fleet.code(lead["key"], mine)
+    print(L(f"\nCode: {here}", f"\nCode: {here}") + ("" if r.get("code") == here else L("  (der Leiter zeigt einen anderen: nicht annehmen!)", "  (the leader shows another: do not accept!)")))
+    print(L(f"Auf {lead['name']} unter Server-Manager → Rechner annehmen, wenn dort derselbe Code steht.",
+            f"Accept it on {lead['name']} under Server Manager → Machines, if it shows the same code."))
+    return 0
+
+
 def keep_or_revert(netcfg, cmd: str = "network") -> int:
     """Ask, here, whether the change stays; no answer in time (or the connection gone) and the timer takes it back."""
     import select
@@ -612,6 +686,12 @@ def register(sub) -> dict:
     n.add_argument("--address", help="192.168.1.10/24")
     n.add_argument("--gateway", help="192.168.1.1")
     n.add_argument("--dns", help="1.1.1.1,9.9.9.9")
+    fl = sub.add_parser("fleet", help=L("die Flotte: list, accept, reject, remove; hier: join LEITER, leave", "the fleet: list, accept, reject, remove; here: join LEADER, leave"))
+    fl.add_argument("action", choices=["list", "join", "accept", "reject", "remove", "leave"], nargs="?", default="list")
+    fl.add_argument("target", nargs="?", help=L("Leiter, Code oder Rechner", "leader, code or machine"))
+    fl.add_argument("--address", help=L("unter welcher Adresse der Leiter diesen Rechner erreicht", "the address the leader reaches this machine at"))
+    fl.add_argument("--port", type=int, default=22, help=L("SSH-Port dieses Rechners", "this machine's SSH port"))
+    fl.add_argument("-y", "--yes", action="store_true")
     k = sub.add_parser("stack", help=L("mehrere Rechner aus einer Datei: show, diff, apply STACK.toml", "several machines from one file: show, diff, apply STACK.toml"))
     k.add_argument("action", choices=["show", "diff", "apply"])
     k.add_argument("file")
@@ -630,4 +710,4 @@ def register(sub) -> dict:
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
     return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
-            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "reboot": power, "poweroff": power}
+            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "fleet": fleetcmd, "reboot": power, "poweroff": power}
