@@ -242,13 +242,19 @@
       title: 'Container', icon: 'i-box', desc: 'Was in Docker läuft, mit Zustand.', sizes: ['s', 'm', 'l'], def: 'm', admin: true,
       html: `<button class="w-mon__head" data-open-app="docker"><b data-v="count">–</b><small>${t('Container laufen')}</small></button><div class="w-mon__list" data-list></div>`,
     },
+    roles: {
+      title: 'Rollen', icon: 'i-box', desc: 'Welche Rollen der Rechner hat, und ob ihre Dienste laufen.', sizes: ['s', 'm', 'l'], def: 'm',
+      html: `<button class="w-mon__head" data-open-app="roles"><b data-v="count">–</b><small>${t('Rollen auf diesem Rechner')}</small></button><div class="w-mon__list" data-list></div>`,
+    },
     services: {
       title: 'Dienste', icon: 'i-list', desc: 'Fehlgeschlagene Dienste, oder dass alles läuft.', sizes: ['s', 'm'], def: 's', admin: true,
       html: `<button class="w-mon__head" data-open-app="services"><b data-v="state">–</b><small data-v="sub"></small></button><div class="w-mon__list" data-list></div>`,
     },
   });
   const allowed = id => WIDGETS[id] && (!WIDGETS[id].admin || Akari.me?.admin);
-  const DEFAULT_ON = ['clock', 'perf'];          // the note is one click away (Widgets), not there from the start
+  // what the desktop starts with: for an account that manages, the server at a glance; for the others the clock and the load
+  const DEFAULT_ON_ADMIN = ['server', 'roles', 'services', 'clock'];
+  const DEFAULT_ON_USER = ['clock', 'perf'];
   /* widgets in fixed sizes on a grid of their own, as on macOS: small one cell, medium two wide,
      large two by two. Each owns a cell {c, r} for its top left corner; one that is dropped where
      another lies takes the place, and the other moves to the nearest free one. */
@@ -293,7 +299,7 @@
   // which widgets are on this desktop (0.4 kept a list of the ones taken away instead)
   const enabled = () => Array.isArray(Akari.prefs.widgetsOn)
     ? Akari.prefs.widgetsOn.filter(allowed)
-    : DEFAULT_ON.filter(id => !(Akari.prefs.widgetsOff || []).includes(id));
+    : (Akari.me?.admin ? DEFAULT_ON_ADMIN : DEFAULT_ON_USER).filter(id => allowed(id) && !(Akari.prefs.widgetsOff || []).includes(id));
   const addWidget = id => {
     if (enabled().includes(id)) return;
     // a new widget goes under the lowest one in the left column, or top left
@@ -366,7 +372,7 @@
     try {
       const s = await Akari.api('/api/stats', { quiet: true });
       if (st) {
-        $('[data-v="disk"]', st).textContent = `${Akari.fmtBytes(s.disk.used)} / ${Akari.fmtBytes(s.disk.total)}`;
+        $('[data-v="disk"]', st).textContent = pair(s.disk.used, s.disk.total);
         $('[data-m="disk"]', st).style.setProperty('--v', `${(s.disk.used / s.disk.total * 100).toFixed(1)}%`);
         // the home's own size takes a walk through it: once a minute is enough
         if (!st.dataset.at || Date.now() - st.dataset.at > 60000) {
@@ -391,20 +397,36 @@
   const ago = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
     return d ? `${d} ${t(d === 1 ? 'Tag' : 'Tage')}, ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
   const pct = (u, tot) => `${(u / tot * 100).toFixed(1)}%`;
+  const pair = (used, total) => {
+    const [n, unit] = Akari.fmtBytes(total).split(' ');
+    const k = total / Number(String(n).replace(/[^\d,.]/g, '').replace(',', '.')) || 1;
+    return `${(used / k).toLocaleString(Akari.locale(), { maximumFractionDigits: 1 })} / ${n} ${unit}`;
+  };
   const pollMon = async () => {
     clearTimeout(monT);
-    const sv = $('.widget--server', host), ct = $('.widget--containers', host), se = $('.widget--services', host);
-    if ((!sv && !ct && !se) || host.hidden || document.hidden) { monT = setTimeout(pollMon, 10000); return; }
-    const [sum, dk, list] = await Promise.all([
+    const sv = $('.widget--server', host), ct = $('.widget--containers', host), se = $('.widget--services', host), ro = $('.widget--roles', host);
+    if ((!sv && !ct && !se && !ro) || host.hidden || document.hidden) { monT = setTimeout(pollMon, 10000); return; }
+    const [sum, dk, list, rl] = await Promise.all([
       sv || se ? Akari.api('/api/host/summary', { quiet: true }).catch(() => null) : null,
       ct ? Akari.api('/api/docker', { quiet: true }).catch(() => null) : null,
       se ? Akari.api('/api/services', { quiet: true }).catch(() => null) : null,
+      ro ? Akari.api('/api/roles', { quiet: true }).catch(() => null) : null,
     ]);
+    if (ro && rl) {
+      // the roles that are here, each with a dot for its services: all running, one failed, or on the way
+      const here = rl.roles.filter(r => r.state === 'installed' || r.state === 'adding' || r.state === 'removing');
+      $('[data-v="count"]', ro).textContent = here.length;
+      const dot = r => r.state !== 'installed' ? 'is-warn' : (r.services || []).some(x => x.active === 'failed') ? 'is-err'
+        : (r.services || []).every(x => x.active === 'active') ? 'is-ok' : 'is-warn';
+      $('[data-list]', ro).innerHTML = here.slice(0, { s: 0, m: 3, l: 8 }[ro.dataset.size] ?? 3).map(r =>
+        `<div class="w-mon__item"><i class="dk__dot ${dot(r)}"></i><span>${escHtml(t(r.name))}</span><small>${escHtml(r.state === 'installed' ? (r.ports || []).slice(0, 2).join(' ') : t(r.state === 'adding' ? 'wird hinzugefügt …' : 'wird entfernt …'))}</small></div>`).join('')
+        || `<p class="w-mon__none">${t('Noch keine. Im Server-Manager lassen sich welche hinzufügen.')}</p>`;
+    }
     if (sv && sum) {
       $('[data-v="load"]', sv).textContent = sum.load ? `${sum.load[0].toLocaleString(Akari.locale(), { maximumFractionDigits: 2 })} · ${sum.cores} ${t(sum.cores === 1 ? 'Kern' : 'Kerne')}` : '–';
       $('[data-v="up"]', sv).textContent = sum.uptime != null ? ago(sum.uptime) : '–';
-      if (sum.mem) { $('[data-v="mem"]', sv).textContent = `${Akari.fmtBytes(sum.mem.used)} / ${Akari.fmtBytes(sum.mem.total)}`; $('[data-m="mem"]', sv).style.setProperty('--v', pct(sum.mem.used, sum.mem.total)); }
-      if (sum.disk) { $('[data-v="disk"]', sv).textContent = `${Akari.fmtBytes(sum.disk.used)} / ${Akari.fmtBytes(sum.disk.total)}`; $('[data-m="disk"]', sv).style.setProperty('--v', pct(sum.disk.used, sum.disk.total)); }
+      if (sum.mem) { $('[data-v="mem"]', sv).textContent = pair(sum.mem.used, sum.mem.total); $('[data-m="mem"]', sv).style.setProperty('--v', pct(sum.mem.used, sum.mem.total)); }
+      if (sum.disk) { $('[data-v="disk"]', sv).textContent = pair(sum.disk.used, sum.disk.total); $('[data-m="disk"]', sv).style.setProperty('--v', pct(sum.disk.used, sum.disk.total)); }
       const u = sum.updates, f = Array.isArray(sum.failed) ? sum.failed.length : sum.failed;
       const ue = $('[data-v="updates"]', sv); ue.textContent = u == null ? '–' : u ? `${u} ${t('verfügbar')}` : t('aktuell'); ue.className = u ? 'is-warn' : u === 0 ? 'is-ok' : '';
       const fe = $('[data-v="failed"]', sv); fe.textContent = f == null ? '–' : f ? `${f} ${t('fehlgeschlagen')}` : t('alle laufen'); fe.className = f ? 'is-err' : f === 0 ? 'is-ok' : '';

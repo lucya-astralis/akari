@@ -250,15 +250,35 @@
      glide in and out and the pill slides to its new width. */
   const reduced = () => P.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SPRING = 'cubic-bezier(.34, 1.4, .64, 1)';
+  /* what the bar, the start menu and the desktop hold until one changes them: Akari OS is a
+     server first, so an account that manages starts with what manages it; the others, who
+     cannot change the machine, with the PC. Apps that are not here (a role taken away, or
+     not for this account) drop out. */
+  const START_LISTS = {
+    admin: { pins: ['roles', 'services', 'files', 'terminal', 'x:firefox', 'settings'],
+             desk: ['roles', 'services', 'docker', 'files', 'terminal', 'settings'] },
+    user: { pins: ['files', 'terminal', 'editor', 'music', 'firefox', 'settings'],
+            desk: ['files', 'terminal', 'x:firefox', 'settings'] },
+  };
+  const defaults = () => START_LISTS[Akari.me?.admin ? 'admin' : 'user'];
+  // once (1.1): lists that still hold only what the PC-first defaults put there go back to
+  // following the defaults; a list someone made their own stays as it is
+  const OLD = { startPins: ['files', 'terminal', 'editor', 'music', 'x:firefox', 'settings', 'docker'],
+                deskIcons: ['files', 'terminal', 'x:firefox', 'settings', 'services', 'docker'] };
+  const followDefaults = () => {
+    if (P.defaults11) return;
+    for (const [k, old] of Object.entries(OLD)) if (Array.isArray(P[k]) && P[k].every(id => old.includes(id))) set(k, null);
+    set('defaults11', true);
+  };
   const pinned = () => {
     if (Array.isArray(P.pinned)) return P.pinned.filter(id => APPS.has(id));
-    return [...APPS.values()].filter(a => a.dock).sort((a, b) => a.order - b.order).map(a => a.id);
+    return defaults().pins.filter(id => APPS.has(id));
   };
   const isPinned = id => pinned().includes(id);
   // the desktop and the start menu hold whatever one puts there, any app: until one does,
   // what they held before (apps that asked for the desktop, less the hidden; the bar's pins)
   const deskIcons = () => Array.isArray(P.deskIcons) ? P.deskIcons.filter(id => APPS.has(id))
-    : [...APPS.values()].filter(a => a.desk && !(P.hiddenIcons || []).includes(a.id)).sort((a, b) => a.order - b.order).map(a => a.id);
+    : defaults().desk.filter(id => APPS.has(id) && !(P.hiddenIcons || []).includes(id));
   const onDesk = id => deskIcons().includes(id);
   const toDesk = (id, on) => set('deskIcons', on ? [...deskIcons().filter(x => x !== id), id] : deskIcons().filter(x => x !== id));
   const startPins = () => Array.isArray(P.startPins) ? P.startPins.filter(id => APPS.has(id)) : pinned();
@@ -1355,6 +1375,7 @@
     apply();
     emit('prefs');
     await Promise.all([loadSession(), loadSystem()]);
+    followDefaults();                // the account is known now: whether it manages decides the start lists
     window.AkariBoot?.done();      // the real look is on: from now on colours may glide
     window.Akari.ready = true;
     emit('ready');
