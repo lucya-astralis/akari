@@ -1798,3 +1798,7 @@ button.w-mon__item{ cursor:pointer }
 .rm__acts{ display:flex; align-items:center; gap:var(--s-2) }
 .rm__none{ margin:0; padding:0 var(--s-1) }
 .rm__apt .up__log{ margin:0 }
+/* Freigaben (apps/shares.js): the Server-Manager's rows, and a form under them */
+.sh__who{ display:flex; flex-wrap:wrap; gap:var(--s-3) var(--s-5) }
+.sh__foot{ display:flex; justify-content:flex-end; gap:var(--s-2); padding-bottom:var(--s-5) }
+.sh__where{ font:400 var(--fs-chrome-sm)/1.4 var(--mono) }

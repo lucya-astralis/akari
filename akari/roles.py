@@ -49,7 +49,7 @@ ROLES = [
     {"id": "files", "name": "Dateiserver", "icon": "app-files",
      "summary": "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.",
      "packages": ["samba", "wsdd2"], "services": ["smbd.service", "nmbd.service", "wsdd2.service"],
-     "ports": ["445/tcp", "139/tcp", "5357/tcp", "3702/udp"], "app": None,
+     "ports": ["445/tcp", "139/tcp", "5357/tcp", "3702/udp"], "app": "shares",
      "remove_note": "Freigaben sind danach nicht mehr erreichbar. Die Ordner und /etc/samba bleiben."},
     {"id": "gaming", "name": "Spieleserver", "icon": "app-window", "soon": True,
      "summary": "Spieleserver mit einem bewährten Panel (Pelican, Crafty), in Containern."},

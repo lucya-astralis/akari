@@ -160,6 +160,56 @@ def user(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- shares (the file server)
+
+def share(args) -> int:
+    from . import shares
+    if args.action == "list":
+        st = shares.state()
+        if not st["installed"]:
+            print(L("Kein Dateiserver: sudo akari role add files", "No file server: sudo akari role add files"))
+            return 0
+        table([[s["name"], s["path"], ", ".join(s["users"]) or L("alle Konten", "every account"),
+                (L("nur lesen", "read-only") if s["read_only"] else L("lesen und schreiben", "read and write")) + (L(" · Gäste lesen", " · guests read") if s["guest"] else "")]
+               for s in st["shares"]], [L("Freigabe", "Share"), L("Ordner", "Folder"), L("Wer", "Who"), L("Rechte", "Rights")])
+        missing = [a["name"] for a in st["accounts"] if not a["samba"]]
+        if missing:
+            print(L("\nNoch ohne Passwort für die Freigaben (einmal im Browser anmelden oder akari user passwd): ",
+                    "\nNo password for the shares yet (sign in once in the browser, or akari user passwd): ") + ", ".join(missing))
+        print(f"{motd.DIM}{st['store']} → {st['conf']}{motd.RESET}")
+        return 0
+    if not args.name:
+        print(L("Welche Freigabe? akari share", "Which share? akari share") + f" {args.action} NAME", file=sys.stderr)
+        return 2
+    if not need_root():
+        return 1
+    try:
+        if args.action == "remove":
+            if not ask(L(f"Freigabe {args.name} beenden? Der Ordner und seine Dateien bleiben.", f"Stop sharing {args.name}? The folder and its files stay."), args.yes):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+            shares.remove(args.name)
+            print(L(f"{args.name} ist nicht mehr freigegeben.", f"{args.name} is not shared any more."))
+            return 0
+        old = next((x for x in shares.load() if x["name"] == args.name), None)
+        new = {**(old or {"name": args.name}), "name": args.name}
+        if args.path:
+            new["path"] = args.path
+        if args.users is not None:
+            new["users"] = [u.strip() for u in args.users.split(",") if u.strip()]
+        if args.read_only is not None:
+            new["read_only"] = args.read_only == "on"
+        if args.guest is not None:
+            new["guest"] = args.guest == "on"
+        if args.comment is not None:
+            new["comment"] = args.comment
+        s = shares.save(new, old["name"] if old else None)
+        print(L(f"{s['name']} freigegeben: {s['path']}", f"{s['name']} shared: {s['path']}"))
+    except shares.ShareError as e:
+        return fail(e)
+    return 0
+
+
 # ---------------------------------------------------------------- services
 
 def service(args) -> int:
@@ -344,6 +394,15 @@ def register(sub) -> dict:
     u.add_argument("--fullname", help=L("der ganze Name", "the full name"))
     u.add_argument("--admin", action="store_true", help=L("darf verwalten", "may manage"))
     u.add_argument("-y", "--yes", action="store_true")
+    f = sub.add_parser("share", help=L("Freigaben des Dateiservers: list, set, remove", "the file server's shares: list, set, remove"))
+    f.add_argument("action", choices=["list", "set", "remove"], nargs="?", default="list")
+    f.add_argument("name", nargs="?")
+    f.add_argument("--path", help="/srv/shares/NAME")
+    f.add_argument("--users", help=L("Konten mit Komma, leer: alle", "accounts with commas, empty: every one"))
+    f.add_argument("--read-only", choices=["on", "off"])
+    f.add_argument("--guest", choices=["on", "off"])
+    f.add_argument("--comment")
+    f.add_argument("-y", "--yes", action="store_true")
     s = sub.add_parser("service", help=L("Dienste: list, status, start, stop, restart, enable, disable, log", "services: list, status, start, stop, restart, enable, disable, log"))
     s.add_argument("action", choices=["list", "status", "start", "stop", "restart", "enable", "disable", "log"], nargs="?", default="list")
     s.add_argument("name", nargs="?")
@@ -365,5 +424,5 @@ def register(sub) -> dict:
     for c in ("reboot", "poweroff"):
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
-    return {"user": user, "service": service, "update": update, "host": hostcmd, "time": timecmd,
+    return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
             "keyboard": keyboardcmd, "network": network, "reboot": power, "poweroff": power}

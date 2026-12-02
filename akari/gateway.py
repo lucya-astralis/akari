@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, host, lucent, roles, services, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, host, lucent, roles, services, shares, software, ssh
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -132,6 +132,9 @@ async def login(body: LoginIn, request: Request) -> Response:
         await asyncio.sleep(0.4)
         raise HTTPException(401, "Name oder Passwort stimmt nicht.")
     auth.succeeded(key)
+    # the file server learns the password the account signs in with, once (shares.py)
+    if shares.installed() and acct.name not in await asyncio.to_thread(shares.users):
+        await asyncio.to_thread(shares.set_password, acct.name, body.password)
     try:
         await agents.ensure(acct)
     except RuntimeError as e:
@@ -287,6 +290,43 @@ def _admin(request: Request) -> accounts.Account:
     if not acct.admin:
         raise HTTPException(403, "Nur Konten, die verwalten dürfen.")
     return acct
+
+
+# ---------- shares (the file server, shares.py) ----------
+
+class ShareIn(BaseModel):
+    name: str
+    path: str = ""
+    comment: str = ""
+    users: list[str] = []
+    read_only: bool = False
+    guest: bool = False
+    old_name: str | None = None
+
+
+@app.get("/api/shares")
+def get_shares(request: Request) -> dict:
+    _admin(request)
+    return shares.state()
+
+
+@app.put("/api/shares")
+async def put_share(body: ShareIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(shares.save, body.model_dump(exclude={"old_name"}), body.old_name)
+    except shares.ShareError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/shares/{name}")
+async def delete_share(name: str, request: Request) -> dict:
+    _admin(request)
+    try:
+        await asyncio.to_thread(shares.remove, name)
+    except shares.ShareError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 @app.get("/api/accounts")

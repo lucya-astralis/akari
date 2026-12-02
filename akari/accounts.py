@@ -16,6 +16,7 @@ user whose password is locked ('!', '*', as for a key-only admin) can't."""
 
 from __future__ import annotations
 
+import contextlib
 import grp
 import hmac
 import json
@@ -218,6 +219,15 @@ def _check_pw(password: str | None) -> None:
 
 def _set_password(name: str, password: str) -> None:
     _run("chpasswd", stdin=f"{name}:{password}\n")
+    _samba(name, password)
+
+
+def _samba(name: str, password: str) -> None:
+    """The file server's password too, where there is one (shares.py): the account's own works for the shares."""
+    with contextlib.suppress(Exception):
+        from . import shares
+        if shares.installed():
+            shares.set_password(name, password)
 
 
 def _exists(name: str) -> bool:
@@ -332,6 +342,9 @@ def delete(name: str) -> None:
             if subprocess.run(["pgrep", "-u", name], capture_output=True).returncode != 0:
                 break
             time.sleep(0.25)
+        with contextlib.suppress(Exception):
+            from . import shares
+            shares.drop(name)
         _run("userdel", "--remove", name)
         extras = _load()
         extras.pop(name, None)

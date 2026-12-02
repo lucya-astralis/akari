@@ -61,3 +61,21 @@ def test_without_the_desktop_the_console_points_to_akari(monkeypatch, tmp_path):
     monkeypatch.setattr(motd, "address", lambda: "10.0.2.15")
     welcome = "\n".join(motd.lines())
     assert "ssh 10.0.2.15" in welcome and "In a browser" not in welcome
+
+
+def test_shares_are_written_as_samba_reads_them(monkeypatch):
+    from akari import shares
+    out = shares.text([{"name": "Fotos", "path": "/srv/shares/Fotos", "comment": "Urlaub", "users": ["lucy"], "read_only": False, "guest": True},
+                       {"name": "Alle", "path": "/srv/shares/Alle", "comment": "", "users": [], "read_only": True, "guest": False}])
+    fotos, alle = out.split("[Fotos]")[1].split("[Alle]")
+    assert "guest ok = yes" in fotos and "write list = lucy" in fotos and "comment = Urlaub" in fotos
+    assert "valid users = @akari-shares" in alle and "read only = yes" in alle and "guest ok = no" in alle
+
+
+@pytest.mark.parametrize("share,msg", [({"name": "global"}, "Name"), ({"name": "x", "path": "/etc/samba"}, "System"),
+                                       ({"name": "x", "path": "relative"}, "ganzer Pfad"), ({"name": "x", "users": ["nobody-here"]}, "gibt es nicht")])
+def test_what_is_not_shared(monkeypatch, share, msg):
+    from akari import accounts, shares
+    monkeypatch.setattr(accounts, "all", lambda: [])
+    with pytest.raises(shares.ShareError, match=msg):
+        shares.check(share, [])
