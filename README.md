@@ -1,50 +1,52 @@
 # Akari OS
 
-Ein Desktop im Browser mit einem echten Linux darunter, auf Debian trixie,
-gebaut in [Facet 1.8](../facet). Teil von lucya.systems: Akari OS ist das
-System auf dem Rechner, Lucent kann es verwalten (Zustand, Konten, Updates),
-Akari OS hat seine eigene Oberfläche und läuft auch ohne Lucent.
+**Dein eigener Server. Verwaltet im Browser. Und wenn du willst, auch ein PC.**
 
-**Stand 0.8:** Musik, ein kleiner Audio-Player: die eigene Musik aus ~/Musik
-(dazu lose Dateien in Downloads und Schreibtisch, Titel, Künstler und Cover aus
-ID3 oder dem Albumordner) und, auf Wunsch, ein Subsonic-Server (Navidrome,
-Airsonic, Gonic) über den Agenten, ohne gespeichertes Passwort. Springen per
-Range, Zufall, Wiederholen, Lautstärke; was spielt, steht in der Leiste und im
-Kontrollzentrum und hört auf die Medientasten.
+Akari OS ist ein Server auf Debian 13 (trixie), den man ganz im Browser verwaltet:
+was er tut (Rollen wie Container-Host oder Dateiserver), seine Dienste, Updates,
+Konten und den Rechner selbst. Die Oberfläche ist einfach, die Verwaltung
+vollständig, gebaut in [Facet](../facet). Dieselbe Oberfläche ist auch ein Desktop
+mit Fenstern, Terminal, Dateien, Musik und Linux-Programmen: so kann der Server
+auch als PC dienen. Teil von lucya.systems; Lucent kann ihn mitverwalten, Akari OS
+braucht es nicht.
 
-**Stand 0.6:** an Lucent angebunden (Connector-Vertrag 1, siehe
-[lucent/CONNECTOR.md](../lucent/CONNECTOR.md)). Lucent zeigt Akari mit Zustand und
-Kennzahlen und zeichnet drei Seiten: Übersicht (Last, Speicher, wer angemeldet ist),
-Konten (anlegen, verwalten erlauben, Passwort, abmelden, löschen) und System (SSH,
-nachinstallierte Software). Wartung: alle abmelden, Software wieder einspielen.
-„Mit Lucent anmelden“ am Anmeldebildschirm für Konten, die unter Einstellungen →
-Lucent verknüpft sind. Außerdem: Pakete, die Systembenutzer anlegen, nehmen Akari
-nicht mehr `/etc/passwd` weg.
+## Wofür
 
-**0.5.6:** Anmeldebildschirm nach macOS-Art: Datum und große Uhr oben,
-die Konten unten als kurze Liste, ein gewähltes Konto wächst und bekommt eine
-Pille fürs Passwort; Sprache und Farbschema oben rechts. Japanisch vorinstalliert
-(Noto CJK, Locale ja_JP.UTF-8).
+- **Zuerst ein Server.** Rollen hinzufügen und wieder entfernen wie bei Windows
+  Server (Server-Manager), Dienste mit Protokoll, Updates mit apt, Konten, Name,
+  Zeit, Tastatur, Netzwerk. Alles im Browser, nichts davon verlangt die Konsole.
+- **Auch ein PC.** Der Desktop im Browser gehört dazu und ist vorinstalliert: jedes
+  Konto hat seine eigenen Desktops, Linux-Programme laufen als Fenster.
+- **Auch ohne Oberfläche.** Die Oberfläche im Browser ist selbst eine Rolle,
+  *Desktop*, und lässt sich entfernen. Dann verwaltet `akari` den Rechner an der
+  Konsole und über SSH: ein Manager im Vollbild (Maus und Tastatur) und Befehle für
+  alles, was die Oberfläche kann.
 
-**0.5.5:** die Leiste nach macOS-Art: aktive Apps nur noch als Symbol mit
-Strich darunter (kein Fenstername mehr), minimierte Fenster in einem eigenen Bereich
-rechts der Apps, ein Medienbereich in der Status-Pille (Cover, Titel, Künstler,
-Zurück, Pause, Weiter). Jeder Desktop hat dafür einen eigenen D-Bus, playerctl
-folgt den MPRIS-Playern darauf (Firefox, mpv, VLC, Spotify). Der Ton selbst kommt
-noch nicht im Browser an.
+## Aufbau in Paketen
 
-**0.5:** neues Startmenü (Suche über Apps, Einstellungen und zuletzt
-geöffnete Dateien), Kontobilder (von Pillow neu gerendert, nie die hochgeladene
-Datei), Raster auf dem Schreibtisch (Symbole rasten ein und tauschen den Platz),
-Leiste zum Anheften, Umsortieren per Ziehen und Größe per Rechtsklick, Animationen
-(Vergrößerung beim Zeigen, Symbole gleiten ein und aus, die Pille gleitet zur neuen
-Breite, Klappfenster gehen animiert zu, minimierte Fenster kommen aus dem Dock zurück).
+| Paket | Was | |
+|---|---|---|
+| `akari` | der Kern: Rollen, Dienste, Updates, Konten, System; der Befehl `akari`, die Begrüßung, die Konsole | immer |
+| `akari-server` | Werkzeuge und Einstellungen für einen Server: fail2ban, zram, BBR, Journal, Editor, git, curl, Netzwerk-Werkzeuge | immer |
+| `akari-shell` | zsh mit oh-my-zsh, powerlevel10k und fastfetch; Microsoft Edit (`msedit`) als Editor | immer |
+| `akari-web` | akarid, die Anmeldung, die Sitzungen, die Oberfläche, Caddy | Rolle *Desktop* |
+| `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
+| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba) | wählbar |
 
-**Bis 0.4:** eigenes Zeichen („Schein“), Leiste aus zwei Glas-Pillen (unten oder
-oben), Widgets und verschiebbare Symbole, eigenes Hintergrundbild, Rechtsklick-Menüs,
-Aktivität (Task-Manager) und Auslastung, Deutsch und Englisch, sudo und apt ohne
-Datenverlust, Programme aus dem Terminal erscheinen in Akari. Dazu aus 0.3: echte
-Linux-Benutzer, getrennte Desktops, SSH, oh-my-zsh mit powerlevel10k. Noch ohne Lucent.
+## akari in der Konsole
+
+```
+akari                        der Manager im Vollbild: Übersicht, Rollen, Dienste, Updates, Konten, System
+akari roles | role add|remove ID
+akari user list | add NAME [--admin] | remove NAME | passwd NAME | admin NAME on|off | ssh-password NAME on|off
+akari service list [--failed] | status | start | stop | restart | enable | disable | log NAME
+akari update [status] | check | install | auto on|off
+akari host [name NEU] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
+akari network · akari status · akari reboot · akari poweroff
+```
+
+Schauen darf jeder, ändern braucht Root (`sudo akari …`). Es ist derselbe Code wie
+im Browser: ein apt-Auftrag aus der Konsole erscheint auch dort und umgekehrt.
 
 ## Starten
 

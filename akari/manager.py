@@ -34,7 +34,7 @@ import textwrap
 import threading
 import time
 
-from . import config, host, motd, roles, services
+from . import accounts, config, host, motd, roles, services
 
 L = motd.L
 
@@ -71,6 +71,18 @@ EN = {
     "Diesen Dienst braucht Akari selbst. Er lässt sich hier nicht anhalten.": "Akari needs this service itself. It cannot be stopped here.",
     "Nur lesen. Zum Ändern: sudo akari (oder einfach eine Änderung wählen).": "Read-only. To change things: sudo akari (or just pick a change).",
     "Esc schließt": "Esc closes", "Noch nichts.": "Nothing yet.", "Schon von Hand eingerichtet: als Rolle übernommen.": "Set up by hand before: taken over as a role.",
+    "Konten": "Accounts", "System": "System", "neu": "new", "Passwort": "Password", "verwalten": "manage",
+    "SSH-Passwort": "SSH password", "löschen": "delete", "Passwort ändern": "password", "ändern": "change", "verwaltet": "manages",
+    "Noch keine Konten.": "No accounts yet.", "Rechnername": "Machine name", "Zeitzone": "Time zone",
+    "Zeit aus dem Netz": "Time from the network", "Tastatur": "Keyboard", "Neu starten": "Restart", "Ausschalten": "Power off",
+    "Netzwerk": "Network", "Gateway": "Gateway", "Neues Konto": "New account", "Name": "Name", "Ganzer Name": "Full name",
+    "Noch einmal": "Once more", "Darf verwalten": "May manage", "Anlegen": "Make", "Speichern": "Save",
+    "Die beiden Passwörter sind nicht gleich.": "The two passwords do not match.", "Umbenennen": "Rename",
+    "Der Rechner startet in zwei Sekunden neu.": "The machine restarts in two seconds.",
+    "Der Rechner schaltet sich in zwei Sekunden aus.": "The machine powers off in two seconds.",
+    "Tab: nächstes Feld · Leertaste: anhaken · Enter: los · Esc: abbrechen": "Tab: next field · Space: tick · Enter: go · Esc: cancel",
+    "n  ⏎  a  s  x": "n  ⏎  a  s  x", "Konto anlegen, Passwort, verwalten, SSH mit Passwort, löschen": "new account, password, manage, SSH with password, delete",
+    "Zahlen": "Codes", "Das eigene Konto löscht man hier nicht.": "Your own account is not deleted here.",
     # roles.py
     "Die Oberfläche im Browser: Fenster, Apps und die ganze Verwaltung. Ohne sie verwaltet akari in der Konsole.":
         "The interface in the browser: windows, apps and all of the administration. Without it, akari manages at the console.",
@@ -98,7 +110,8 @@ def t(s: str) -> str:
     """A fixed German text as the console speaks: itself, or its English."""
     return s if motd.german() else EN.get(s, s)
 
-PAGES = [("overview", "Übersicht"), ("roles", "Rollen"), ("services", "Dienste"), ("updates", "Updates")]
+PAGES = [("overview", "Übersicht"), ("roles", "Rollen"), ("services", "Dienste"), ("updates", "Updates"),
+         ("accounts", "Konten"), ("system", "System")]
 NAV_W = 18
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 STATES = {"active": ("läuft", "running"), "running": ("läuft", "running"), "inactive": ("aus", "off"), "dead": ("aus", "off"),
@@ -283,6 +296,10 @@ def _summary() -> dict:
     return s
 
 
+def _system() -> dict:
+    return {"hostname": os.uname().nodename, "clock": host.clock(), "keyboard": host.keyboard(), "network": host.network()}
+
+
 def _apt() -> dict:
     u = host.updates()
     u["auto"] = host.auto_updates()
@@ -298,6 +315,7 @@ class Manager:
         self.top = {p: 0 for p, _ in PAGES}
         self.msg: tuple[str, str, float] | None = None      # text, kind (ok, warn, err), until
         self.modal: dict | None = None
+        self.form: dict | None = None                       # a few fields to fill in: title, fields, which, ok, act
         self.view: dict | None = None                       # a log over the page: title, lines, top
         self.help = False
         self.filter = ""
@@ -411,6 +429,10 @@ class Manager:
             self.data.want("apt", _apt, 1.5 if fast else 30)
         if self.page == "services":
             self.data.want("units", services.units, 8)
+        if self.page == "accounts":
+            self.data.want("accounts", accounts.all, 8)
+        if self.page == "system":
+            self.data.want("sys", _system, 8)
         now = self.data.get("running")
         if self.was_running and not now:                   # a job has just ended: everything again
             self.data.poke("apt", "roles", "sum", "units")
@@ -472,7 +494,7 @@ class Manager:
             self.put(H - 1, 2, self.msg[0], self.c[self.msg[1]] | curses.A_BOLD, W - 4)
         else:
             self.msg = None
-            keys = [("1-4", "Bereich"), (self.g("↑↓", "j/k"), "wählen")] + self.page_keys() + [("?", "Hilfe"), ("q", "Ende")]
+            keys = [(f"1-{len(PAGES)}", "Bereich"), (self.g("↑↓", "j/k"), "wählen")] + self.page_keys() + [("?", "Hilfe"), ("q", "Ende")]
             self.hint(H - 1, 2, keys, W - 26)
         who = t("Verwalten" if self.root else "Nur lesen · sudo akari")
         self.put(H - 1, W - len(who) - 2, who, self.c["ok"] if self.root else self.c["warn"])
@@ -480,6 +502,8 @@ class Manager:
             self.draw_view()
         if self.help:
             self.draw_help()
+        if self.form:
+            self.draw_form()
         if self.modal:
             self.draw_modal()
 
@@ -489,6 +513,8 @@ class Manager:
             "roles": [("⏎", "hinzufügen/entfernen")],
             "services": [("⏎", "Protokoll"), ("s/t/r", "Start/Stopp/Neu"), ("/", "suchen")],
             "updates": [("c", "prüfen"), ("i", "installieren"), ("a", "automatisch")],
+            "accounts": [("n", "neu"), ("⏎", "Passwort ändern"), ("a", "verwalten"), ("s", "SSH-Passwort"), ("x", "löschen")],
+            "system": [("⏎", "ändern")],
         }[self.page]
 
     # ---- Übersicht
@@ -782,7 +808,204 @@ class Manager:
         if log_h:
             self.log_box(3 + h - log_h, x, log_h, w, "apt")
 
+    # ---- Konten
+
+    def page_accounts(self, y, x, h, w):
+        accs = self.data.get("accounts")
+        if accs is None:
+            self.put(y, x, self.data.error("accounts") or "Einen Moment …", self.c["dim"])
+            return
+        admins = sum(1 for a in accs if a.admin)
+        self.put(y, x, f"{len(accs)} " + L("Konten", "accounts") + f"  ·  {admins} " + L("verwalten", "manage"), curses.A_BOLD)
+        y += 2
+        if not accs:
+            self.put(y, x, "Noch keine Konten.", self.c["dim"])
+            return
+        sel = self.sel["accounts"] = max(0, min(self.sel["accounts"], len(accs) - 1))
+        nw = min(20, max(10, w // 5))
+        for i, a in enumerate(accs[: h - 2]):
+            yy, on = y + i, i == sel
+            if on:
+                self.fill(yy, x, w, self.c["sel"])
+                self.put(yy, x, self.g("▌", ">"), self.c["acc"] | curses.A_BOLD)
+            self.put(yy, x + 2, a.name, (self.c["sel"] if on else 0) | curses.A_BOLD, nw)
+            self.put(yy, x + 3 + nw, self.cut(a.fullname, w - nw - 40), self.on("dim", on))
+            tags = [t("verwaltet")] if a.admin else []
+            if a.ssh_password:
+                tags.append(t("SSH-Passwort"))
+            tag = "  ·  ".join(tags)
+            self.put(yy, x + w - 34, tag, self.on("acc", on), 22)
+            if a.created:
+                self.put(yy, x + w - 10, time.strftime("%Y-%m-%d", time.localtime(a.created)), self.on("dim", on), 10)
+            self.hits.append((yy, x, yy, x + w, ("acct", i)))
+
+    def account(self):
+        accs = self.data.get("accounts") or []
+        return accs[self.sel["accounts"]] if accs else None
+
+    def account_action(self, k):
+        if k == "n":
+            if not self.need_root():
+                return
+            return self.ask_form("Neues Konto", [("Name", "", "text"), ("Ganzer Name", "", "text"), ("Passwort", "", "secret"),
+                                                 ("Noch einmal", "", "secret"), ("Darf verwalten", False, "toggle")], "Anlegen", self.make_account)
+        a = self.account()
+        if not a:
+            return
+        if not self.need_root():
+            return
+        if k in ("\n", "\r", curses.KEY_ENTER, "p"):
+            return self.ask_form(L(f"Passwort für {a.name}", f"Password for {a.name}"), [("Passwort", "", "secret"), ("Noch einmal", "", "secret")],
+                                 "Speichern", lambda v: self.set_password(a.name, v))
+        if k == "a":
+            go = lambda: self.background(L(f"{a.name} verwaltet jetzt.", f"{a.name} manages now.") if not a.admin else L(f"{a.name} verwaltet nicht mehr.", f"{a.name} does not manage any more."),  # noqa: E731
+                                         lambda: accounts.update(a.name, admin=not a.admin), ("accounts",))
+            return self.ask(L(f"{a.name} verwalten lassen?", f"Let {a.name} manage?") if not a.admin else L(f"{a.name} nicht mehr verwalten lassen?", f"Stop {a.name} managing?"),
+                            L("Konten, die verwalten, dürfen sudo und alles in akari.", "Accounts that manage may use sudo and everything in akari."), "Speichern", go)
+        if k == "s":
+            from . import cli
+            def flip():
+                accounts.set_ssh_password(a.name, not a.ssh_password)
+                cli._ssh_reload()
+            return self.background(L(f"{a.name}: SSH mit Passwort ", f"{a.name}: SSH with a password ") + (L("aus.", "off.") if a.ssh_password else L("erlaubt.", "allowed.")), flip, ("accounts",))
+        if k in ("x", curses.KEY_DC):
+            if a.name == os.environ.get("SUDO_USER"):
+                return self.say("Das eigene Konto löscht man hier nicht.", "warn")
+            from . import cli
+            return self.ask(L(f"Konto {a.name} löschen?", f"Delete account {a.name}?"),
+                            L(f"Mit seinem Home ({a.home}). Das lässt sich nicht rückgängig machen.", f"With its home ({a.home}). This cannot be undone."),
+                            "löschen", lambda: self.background(L(f"Konto {a.name} gelöscht.", f"Account {a.name} deleted."), lambda: cli.remove_account(a.name), ("accounts", "sum")), danger=True)
+
+    def make_account(self, v):
+        name, full, pw, again, admin = v
+        if pw != again:
+            return self.say("Die beiden Passwörter sind nicht gleich.", "err")
+        self.background(L(f"Konto {name.strip().lower()} angelegt.", f"Account {name.strip().lower()} made."),
+                        lambda: accounts.create(name, full, pw, bool(admin)), ("accounts",))
+
+    def set_password(self, name, v):
+        if v[0] != v[1]:
+            return self.say("Die beiden Passwörter sind nicht gleich.", "err")
+        self.background(L("Passwort geändert.", "Password changed."), lambda: accounts.update(name, password=v[0]))
+
+    # ---- System
+
+    def system_rows(self):
+        d = self.data.get("sys") or {}
+        c, k = d.get("clock") or {}, d.get("keyboard") or {}
+        names = dict(host.LAYOUTS)
+        return [("Rechnername", d.get("hostname") or "–", "name"), ("Zeitzone", c.get("timezone") or "–", "zone"),
+                ("Zeit aus dem Netz", L("an", "on") if c.get("ntp") else L("aus", "off"), "ntp"),
+                ("Tastatur", f"{names.get(k.get('layout'), k.get('layout') or '–')}", "keyboard"),
+                ("Neu starten", "", "reboot"), ("Ausschalten", "", "poweroff")]
+
+    def page_system(self, y, x, h, w):
+        d = self.data.get("sys")
+        if d is None:
+            self.put(y, x, self.data.error("sys") or "Einen Moment …", self.c["dim"])
+            return
+        rows = self.system_rows()
+        sel = self.sel["system"] = max(0, min(self.sel["system"], len(rows) - 1))
+        kw = 24
+        for i, (label, value, _) in enumerate(rows):
+            yy, on = y + i + (1 if i >= 4 else 0), i == sel
+            if on:
+                self.fill(yy, x, min(w, 70), self.c["sel"])
+                self.put(yy, x, self.g("▌", ">"), self.c["acc"] | curses.A_BOLD)
+            self.put(yy, x + 2, label, (self.c["sel"] if on else 0) | (curses.A_BOLD if i < 4 else 0))
+            self.put(yy, x + 2 + kw, value, self.on("dim", on), min(w, 70) - kw - 3)
+            self.hits.append((yy, x, yy, x + min(w, 70), ("sysrow", i)))
+        y += len(rows) + 2
+        n = d.get("network") or {}
+        self.section(y, x, "Netzwerk", w)
+        y += 2
+        for i in [i for i in n.get("interfaces") or [] if not i["name"].startswith("veth")][: max(0, h - (y - 3) - 3)]:
+            g, a = self.dot("active" if i["up"] else "inactive")
+            self.put(y, x, g, a)
+            self.put(y, x + 2, i["name"], curses.A_BOLD, 14)
+            self.put(y, x + 18, ", ".join(i["addresses"]) or "–", 0, w - 40)
+            self.put(y, x + w - 18, i.get("mac") or "", self.c["dim"], 18)
+            y += 1
+        self.put(y + 1, x, t("Gateway"), self.c["dim"])
+        self.put(y + 1, x + 10, n.get("gateway") or "–", 0)
+        self.put(y + 1, x + 30, "DNS", self.c["dim"])
+        self.put(y + 1, x + 35, ", ".join(n.get("dns") or []) or "–", 0, w - 35)
+
+    def system_action(self):
+        rows = self.system_rows()
+        if not rows:
+            return
+        label, value, what = rows[self.sel["system"]]
+        if not self.need_root():
+            return
+        d = self.data.get("sys") or {}
+        if what == "name":
+            return self.ask_form("Rechnername", [("Name", d.get("hostname") or "", "text")], "Umbenennen",
+                                 lambda v: self.background(L("Umbenannt.", "Renamed."), lambda: host.set_hostname(v[0]), ("sys", "sum")))
+        if what == "zone":
+            return self.ask_form("Zeitzone", [("Zeitzone", value, "text")], "Speichern",
+                                 lambda v: self.background(L("Zeitzone gesetzt.", "Time zone set."), lambda: host.set_clock(timezone=v[0].strip()), ("sys",)))
+        if what == "ntp":
+            on = (d.get("clock") or {}).get("ntp")
+            return self.background(L("Zeit aus dem Netz ", "Time from the network ") + (L("aus.", "off.") if on else L("an.", "on.")),
+                                   lambda: host.set_clock(ntp=not on), ("sys",))
+        if what == "keyboard":
+            codes = "  ".join(code for code, _ in host.LAYOUTS)
+            return self.ask_form(L(f"Tastatur ({codes})", f"Keyboard ({codes})"), [("Tastatur", (d.get("keyboard") or {}).get("layout") or "", "text")], "Speichern",
+                                 lambda v: self.background(L("Tastatur gesetzt.", "Keyboard set."), lambda: host.set_keyboard(v[0].strip()), ("sys",)))
+        if what in ("reboot", "poweroff"):
+            msg = "Der Rechner startet in zwei Sekunden neu." if what == "reboot" else "Der Rechner schaltet sich in zwei Sekunden aus."
+            return self.ask(L(f"{t(label)}?", f"{t(label)}?"), L("Alle Sitzungen und Dienste enden.", "Every session and service ends."), label,
+                            lambda: (host.power(what), self.say(msg, "warn", 10)), danger=True)
+
     # ---- overlays
+
+    def ask_form(self, title, fields, ok, act):
+        self.form = {"title": t(title), "fields": [[t(l), v, kind] for l, v, kind in fields], "i": 0, "ok": t(ok), "act": act}
+
+    def draw_form(self):
+        f = self.form
+        y, x, h, w = self.box(len(f["fields"]) * 2 + 7, 70, f["title"])
+        for i, (label, value, kind) in enumerate(f["fields"]):
+            yy, on = y + 2 + i * 2, i == f["i"]
+            self.put(yy, x + 3, label, self.c["b_dim"])
+            if kind == "toggle":
+                shown = self.g("☑ ", "[x] ") if value else self.g("☐ ", "[ ] ")
+            else:
+                shown = ("•" * len(value) if self.utf else "*" * len(value)) if kind == "secret" else value
+                shown = shown[-(w - 26):] + ("_" if on else "")
+            self.fill(yy, x + 20, w - 23, self.c["sel"] if on else self.c["box"])
+            self.put(yy, x + 21, shown, (self.c["sel"] | curses.A_BOLD) if on else self.c["box"], w - 25)
+            self.hits.append((yy, x, yy, x + w, ("field", i)))
+        self.put(y + h - 3, x + 3, t("Tab: nächstes Feld · Leertaste: anhaken · Enter: los · Esc: abbrechen"), self.c["b_dim"], w - 6)
+        ok = f"  {f['ok']}  "
+        self.put(y + h - 2, x + w - len(ok) - 3, ok, self.c["btn"] | curses.A_BOLD)
+        self.hits.append((y + h - 2, x + w - len(ok) - 3, y + h - 2, x + w - 3, ("formok", 0)))
+
+    def form_key(self, k):
+        f = self.form
+        fld = f["fields"][f["i"]]
+        last = f["i"] == len(f["fields"]) - 1
+        if k == "\x1b":
+            self.form = None
+        elif k in ("\t", curses.KEY_DOWN):
+            f["i"] = (f["i"] + 1) % len(f["fields"])
+        elif k in (curses.KEY_BTAB, curses.KEY_UP):
+            f["i"] = (f["i"] - 1) % len(f["fields"])
+        elif k in ("\n", "\r", curses.KEY_ENTER):
+            if last:
+                self.form = None
+                f["act"]([v for _, v, _ in f["fields"]])
+            else:
+                f["i"] += 1
+        elif fld[2] == "toggle":
+            if k == " ":
+                fld[1] = not fld[1]
+        elif k in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            fld[1] = fld[1][:-1]
+        elif isinstance(k, str) and k.isprintable():
+            fld[1] += k
+        return None
 
     def box(self, h, w, title, danger=False):
         H, W = self.scr.getmaxyx()
@@ -829,10 +1052,11 @@ class Manager:
             self.put(y + 1 + i, x + 2, line, self.c[f"b_{kind}"] if kind else self.c["box"], w - 4)
 
     def draw_help(self):
-        keys = [("1 – 4", "Bereich wechseln (auch Tab, ← →)"), ("↑ ↓  j k", "wählen"), ("Bild ↑ ↓", "seitenweise"),
+        keys = [(f"1 – {len(PAGES)}", "Bereich wechseln (auch Tab, ← →)"), ("↑ ↓  j k", "wählen"), ("Bild ↑ ↓", "seitenweise"),
                 ("⏎", "Rolle hinzufügen oder entfernen, Protokoll eines Dienstes"),
                 ("s  t  r", "Dienst starten, stoppen, neu starten"), ("/", "Dienste durchsuchen, Esc leert"),
                 ("c  i", "Updates prüfen, installieren"), ("a", "automatische Updates an oder aus"),
+                ("n  ⏎  a  s  x", "Konto anlegen, Passwort, verwalten, SSH mit Passwort, löschen"),
                 ("Maus", "Bereiche und Zeilen lassen sich anklicken"), ("q", "beenden")]
         y, x, h, w = self.box(len(keys) + 5, 72, "Tasten")
         for i, (k, d) in enumerate(keys):
@@ -960,7 +1184,8 @@ class Manager:
 
     def move(self, d):
         n = {"roles": len(self.roles_flat()), "services": len(self.units()),
-             "updates": len((self.data.get("apt") or {}).get("packages") or [])}.get(self.page, 0)
+             "updates": len((self.data.get("apt") or {}).get("packages") or []),
+             "accounts": len(self.data.get("accounts") or []), "system": len(self.system_rows())}.get(self.page, 0)
         if n:
             self.sel[self.page] = max(0, min(n - 1, self.sel[self.page] + d))
 
@@ -979,6 +1204,14 @@ class Manager:
                 kind, val = what
                 if kind == "modal":
                     return self.key("\n" if val == "ok" else "\x1b")
+                if kind == "field" and self.form:
+                    self.form["i"] = val
+                    return None
+                if kind == "formok" and self.form:
+                    f, self.form = self.form, None
+                    return f["act"]([v for _, v, _ in f["fields"]])
+                if self.form:
+                    return None
                 if self.modal:
                     return None
                 if kind == "page":
@@ -987,6 +1220,11 @@ class Manager:
                     return self.key(self.KEY_OF_HINT[val]) if val in self.KEY_OF_HINT else None
                 if kind == "pkg":
                     self.sel["updates"] = val
+                    return None
+                if kind in ("acct", "sysrow"):
+                    self.sel[self.page] = val
+                    if double:
+                        return self.key("\n")
                     return None
                 if kind in ("role", "unit"):
                     self.sel[self.page] = val
@@ -1008,6 +1246,8 @@ class Manager:
                 if b & getattr(curses, "BUTTON5_PRESSED", 0x200000):
                     return self.key(curses.KEY_DOWN)
             return None
+        if self.form and not self.modal:
+            return self.form_key(k)
         if self.modal:
             m = self.modal
             if k in ("\x1b", "n", "N", "q"):
@@ -1047,7 +1287,7 @@ class Manager:
             return None
         if k in ("q", "Q"):
             return False
-        if k in ("1", "2", "3", "4"):
+        if isinstance(k, str) and k.isdigit() and 1 <= int(k) <= len(PAGES):
             return self.go(PAGES[int(k) - 1][0])
         ids = [p for p, _ in PAGES]
         if k in ("\t", curses.KEY_RIGHT):
@@ -1071,6 +1311,10 @@ class Manager:
             return None
         if self.page == "roles" and k in ("\n", "\r", curses.KEY_ENTER, " "):
             return self.role_action()
+        if self.page == "accounts" and k in ("n", "a", "s", "x", "p", "\n", "\r", curses.KEY_ENTER, curses.KEY_DC):
+            return self.account_action(k)
+        if self.page == "system" and k in ("\n", "\r", curses.KEY_ENTER, " "):
+            return self.system_action()
         if self.page == "services":
             if k == "/":
                 self.filtering = True
@@ -1161,7 +1405,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("id")
     r.add_argument("-y", "--yes", action="store_true", help=L("nicht nachfragen", "do not ask"))
     sub.add_parser("status", help=L("der Rechner auf einen Blick", "the machine at a glance"))
+    from . import cli
+    more = cli.register(sub)
     args = p.parse_args(argv)
+    if args.cmd in more:
+        return more[args.cmd](args)
     if args.cmd == "roles":
         return cmd_roles(args)
     if args.cmd == "role":

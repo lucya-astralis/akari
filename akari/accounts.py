@@ -89,7 +89,7 @@ EXTRAS = ("created", "ssh_password", "avatar", "lucent_sub", "lucent_email")
 def _load() -> dict[str, dict]:
     try:
         raw = json.loads(FILE.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
+    except (OSError, ValueError):     # not there yet, or not for us: akari without root sees what /etc/passwd says
         return {}
     return raw if isinstance(raw, dict) else {}
 

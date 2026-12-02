@@ -109,16 +109,24 @@
     {
       id: 'hallo', head: () => `<div class="wl__hero">${mark('wl__heromark am')}</div>`,
       title: 'Willkommen bei Akari OS',
-      body: s => `<p class="wl__lead">${t('Ein Desktop im Browser, mit einem echten Debian darunter. Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.')}</p>
+      body: s => `<p class="wl__lead">${t('Dein eigener Server auf Debian, verwaltet im Browser. Und wenn du willst, auch ein PC: Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.')}</p>
         <dl class="wl__facts">
           <div><dt>${t('Version')}</dt><dd translate="no">Akari OS ${esc(s?.version || '')}</dd></div>
           <div><dt>${t('Rechner')}</dt><dd translate="no">${esc(s?.hostname || '–')}</dd></div>
-          <div><dt>${t('System')}</dt><dd translate="no">${esc(s?.os || '–')}</dd></div>
+          <div><dt>${t('System')}</dt><dd translate="no">${esc(s?.base || s?.os || '–')}</dd></div>
           <div><dt>${t('Angemeldet als')}</dt><dd translate="no">${esc(Akari.me?.name || '–')}</dd></div>
         </dl>`,
     },
     {
-      id: 'orientierung', title: 'So findest du dich zurecht',
+      id: 'server', title: 'Dein Server',
+      body: () => `<ul class="wl__list">
+        ${item('i-box', 'Rollen', 'Wofür der Rechner da ist: Container, Dateien teilen und bald mehr, als Ganzes hinzugefügt und entfernt.', Akari.me?.admin ? go('roles', 'Server-Manager') : '')}
+        ${item('i-refresh', 'Dienste und Updates', 'Was läuft, mit Protokoll; Updates mit apt, auch automatisch.', Akari.me?.admin ? go('services', 'Dienste') : '')}
+        ${item('i-term', 'Auch ohne Browser', 'An der Konsole oder per SSH: akari eingeben. Der Manager dort kann alles, was die Oberfläche kann, auch wenn sie einmal fehlt.')}
+      </ul>`,
+    },
+    {
+      id: 'orientierung', title: 'Und ein PC dazu',
       body: () => `<ul class="wl__list">
         ${item('i-home', 'Startmenü', 'Unten links: angeheftete Apps, alle Apps, Orte und zuletzt Geöffnetes. Tippen sucht.')}
         ${item('i-desks', 'Desktops', 'Mehrere Arbeitsflächen nebeneinander, jede mit eigenen Fenstern und eigenem Aussehen.')}

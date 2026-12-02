@@ -1,0 +1,369 @@
+"""akari's subcommands: the whole administration, also where there is no browser.
+
+Without the Desktop role (akari-web) the console and SSH are the only way in,
+so everything the browser manages can be done here too, with the same code
+and the same rules: accounts (accounts.py, as akarid), the machine, its
+services and updates (host.py, services.py), its roles (roles.py, in
+manager.py). Looking is for everyone; changing needs root (sudo akari ...).
+
+    akari user list | add NAME | remove NAME | passwd NAME | admin NAME on|off | ssh-password NAME on|off
+    akari service list | status NAME | start|stop|restart|enable|disable NAME | log NAME
+    akari update [status] | check | install | auto on|off
+    akari host [name NEW] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
+    akari network · akari reboot · akari poweroff
+
+Each prints in the console's language (motd.L) and ends 0 when it did what
+was asked, 1 when it could not, 2 when the request was wrong."""
+
+from __future__ import annotations
+
+import asyncio
+import getpass
+import os
+import subprocess
+import sys
+import time
+
+from . import accounts, config, host, motd, services
+
+L = motd.L
+
+
+def _t(s: str) -> str:
+    from .manager import t                      # the manager's English for fixed texts and errors
+    return t(s)
+
+
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def need_root() -> bool:
+    if is_root():
+        return True
+    print(L("Das braucht Root-Rechte: sudo akari …", "That needs root: sudo akari …"), file=sys.stderr)
+    return False
+
+
+def fail(e: Exception | str) -> int:
+    print(_t(str(e)), file=sys.stderr)
+    return 1
+
+
+def ask(question: str, yes: bool) -> bool:
+    if yes:
+        return True
+    try:
+        return input(f"{question} {L('[j/N]', '[y/N]')} ").strip().lower() in ("j", "ja", "y", "yes")
+    except EOFError:
+        return False
+
+
+def table(rows: list[list[str]], head: list[str] | None = None) -> None:
+    rows = ([head] if head else []) + rows
+    if not rows:
+        return
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    for n, r in enumerate(rows):
+        line = "  ".join(c.ljust(widths[i]) for i, c in enumerate(r)).rstrip()
+        print(f"{motd.DIM}{line}{motd.RESET}" if head and n == 0 else line)
+
+
+def on_off(v: str) -> bool:
+    return v in ("on", "an", "ja", "yes", "true", "1")
+
+
+def new_password(name: str) -> str | None:
+    """Asked twice, without echo; from stdin when it is not a terminal (one line)."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\n")
+    a = getpass.getpass(L(f"Neues Passwort für {name}: ", f"New password for {name}: "))
+    b = getpass.getpass(L("Noch einmal: ", "Once more: "))
+    if a != b:
+        print(L("Die beiden waren nicht gleich. Nichts geändert.", "The two did not match. Nothing changed."), file=sys.stderr)
+        return None
+    return a
+
+
+def _ssh_reload() -> None:
+    from . import ssh
+    try:
+        asyncio.run(ssh.reload())
+    except Exception:                               # noqa: BLE001  ssh may be off; the account change stands
+        pass
+
+
+# ---------------------------------------------------------------- accounts
+
+def remove_account(name: str) -> None:
+    """As akarid does it: its desktop session ends, the account goes with its home, its picture, its SSH line."""
+    subprocess.run(["systemctl", "stop", f"akari-session@{name}.service"], capture_output=True)   # if akari-web is there
+    accounts.delete(name)
+    picture = config.SYSTEM / "avatars" / f"{name}.png"
+    if picture.exists():
+        picture.unlink()
+    _ssh_reload()
+
+
+def user(args) -> int:
+    act = args.action
+    if act == "list":
+        rows = [[a.name, a.fullname, L("verwaltet", "manages") if a.admin else "",
+                 L("SSH mit Passwort", "SSH with password") if a.ssh_password else "",
+                 time.strftime("%Y-%m-%d", time.localtime(a.created)) if a.created else ""] for a in accounts.all()]
+        table(rows, [L("Konto", "Account"), L("Name", "Name"), "", "", L("seit", "since")])
+        if not rows:
+            print(L("Noch keine Konten. sudo akari user add NAME legt eins an.", "No accounts yet. sudo akari user add NAME makes one."))
+        return 0
+    if not args.name:
+        print(L("Welches Konto? akari user", "Which account? akari user") + f" {act} NAME", file=sys.stderr)
+        return 2
+    if not need_root():
+        return 1
+    try:
+        if act == "add":
+            pw = new_password(args.name)
+            if pw is None:
+                return 1
+            a = accounts.create(args.name, args.fullname or "", pw, args.admin)
+            print(L(f"Konto {a.name} angelegt", f"Account {a.name} made") + (L(", verwaltet.", ", manages.") if a.admin else "."))
+        elif act == "remove":
+            a = accounts.get(args.name)
+            if not a:
+                return fail("Dieses Konto gibt es nicht.")
+            if not ask(L(f"Konto {a.name} mit seinem Home ({a.home}) löschen?", f"Delete account {a.name} with its home ({a.home})?"), args.yes):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+            remove_account(a.name)
+            print(L(f"Konto {a.name} gelöscht.", f"Account {a.name} deleted."))
+        elif act == "passwd":
+            if not accounts.get(args.name):
+                return fail("Dieses Konto gibt es nicht.")
+            pw = new_password(args.name)
+            if pw is None:
+                return 1
+            accounts.update(args.name, password=pw)
+            print(L("Passwort geändert.", "Password changed."))
+        elif act == "admin":
+            if args.value is None:
+                return fail(L("an oder aus? akari user admin NAME on|off", "on or off? akari user admin NAME on|off"))
+            a = accounts.update(args.name, admin=on_off(args.value))
+            print(L(f"{a.name} verwaltet jetzt.", f"{a.name} manages now.") if a.admin else L(f"{a.name} verwaltet nicht mehr.", f"{a.name} does not manage any more."))
+        elif act == "ssh-password":
+            if args.value is None:
+                return fail(L("an oder aus? akari user ssh-password NAME on|off", "on or off? akari user ssh-password NAME on|off"))
+            a = accounts.set_ssh_password(args.name, on_off(args.value))
+            _ssh_reload()
+            print(L(f"{a.name}: SSH mit Passwort ", f"{a.name}: SSH with a password ") + (L("erlaubt.", "allowed.") if a.ssh_password else L("aus (nur mit Schlüssel).", "off (keys only).")))
+    except accounts.AccountError as e:
+        return fail(e)
+    return 0
+
+
+# ---------------------------------------------------------------- services
+
+def service(args) -> int:
+    from .manager import state
+    act = args.action
+    try:
+        if act == "list":
+            us = services.units()
+            if args.failed:
+                us = [u for u in us if u["active"] == "failed"]
+            table([[u["name"].removesuffix(".service"), state(u["sub"] or u["active"]),
+                    L("beim Start", "at boot") if u.get("enabled") == "enabled" else "", u.get("description") or ""] for u in us],
+                  [L("Dienst", "Service"), L("Zustand", "State"), "", L("Beschreibung", "Description")])
+            return 0
+        if not args.name:
+            print(L("Welcher Dienst? akari service", "Which service? akari service") + f" {act} NAME", file=sys.stderr)
+            return 2
+        name = args.name if args.name.endswith(".service") else f"{args.name}.service"
+        if act == "status":
+            d = services.detail(name)
+            rows = [[L("Zustand", "State"), f"{state(d['active'])} ({state(d['sub'])})"],
+                    [L("Beim Start", "At boot"), d.get("enabled") or "–"],
+                    ["PID", str(d.get("pid") or "–")],
+                    [L("Speicher", "Memory"), motd.num(f"{d['memory'] / 1e6:.1f}") + " MB" if d.get("memory") else "–"],
+                    [L("Seit", "Since"), d.get("since") or "–"], [L("Datei", "File"), d.get("path") or "–"]]
+            print(f"{d['name']}  {motd.DIM}{d.get('description') or ''}{motd.RESET}")
+            table(rows)
+            return 0
+        if act == "log":
+            for e in services.log(name, args.lines):
+                colour = "\033[38;5;203m" if e["p"] <= 3 else motd.WARN if e["p"] == 4 else ""
+                stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["t"]))
+                print(f"{motd.DIM}{stamp}{motd.RESET} {colour}{e['msg']}{motd.RESET if colour else ''}")
+            return 0
+        if not need_root():
+            return 1
+        d = services.act(name, act)
+        print(f"{d['name']}: {state(d['active'])}")
+    except services.ServiceError as e:
+        return fail(e)
+    return 0
+
+
+# ---------------------------------------------------------------- updates
+
+def update(args) -> int:
+    from .manager import _wait_for_apt, ago, job_name
+    act = args.action or "status"
+    if act == "status":
+        u = host.updates()
+        auto = host.auto_updates()
+        if u.get("running"):
+            print(f"{job_name(u['running'])} …")
+        n = len(u.get("packages") or [])
+        print(L(f"{n} Updates verfügbar", f"{n} updates available") if n else L("Alles aktuell", "All up to date"),
+              f"{motd.DIM}· {L('zuletzt geprüft', 'last checked')} {ago(u.get('checked'))}{motd.RESET}")
+        print(L("Automatisch: ", "Automatic: ") + (L("an", "on") if auto.get("on") else L("aus", "off") if auto.get("installed") else L("nicht eingerichtet", "not set up")))
+        table([[p["name"], p["from"], "→", p["to"]] for p in u.get("packages") or []])
+        return 0
+    if not need_root():
+        return 1
+    try:
+        if act == "auto":
+            if args.value is None:
+                return fail(L("an oder aus? akari update auto on|off", "on or off? akari update auto on|off"))
+            if on_off(args.value) and not host.auto_updates().get("installed"):
+                host.start("auto")
+                if not _wait_for_apt():
+                    return 1
+            a = host.set_auto_updates(on_off(args.value))
+            print(L("Automatische Updates ", "Automatic updates ") + (L("an.", "on.") if a.get("on") else L("aus.", "off.")))
+            return 0
+        if act == "install" and not args.yes:
+            n = len(host.upgradable())
+            if not n:
+                print(L("Alles aktuell.", "All up to date."))
+                return 0
+            if not ask(L(f"{n} Pakete auf den neuesten Stand bringen?", f"Bring {n} packages up to date?"), False):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+        host.start("check" if act == "check" else "install")
+    except host.HostError as e:
+        return fail(e)
+    ok = _wait_for_apt()
+    if act == "check" and ok:
+        n = len(host.upgradable())
+        print(L(f"{n} Updates verfügbar.", f"{n} updates available.") if n else L("Alles aktuell.", "All up to date."))
+    else:
+        print(L("Fertig.", "Done.") if ok else L("Das hat nicht geklappt. Das Protokoll steht oben.", "That did not work. apt's log is above."))
+    return 0 if ok else 1
+
+
+# ---------------------------------------------------------------- the machine
+
+def hostcmd(args) -> int:
+    if args.action == "name":
+        if not args.value:
+            print(os.uname().nodename)
+            return 0
+        if not need_root():
+            return 1
+        try:
+            print(L("Der Rechner heißt jetzt ", "The machine is called ") + host.set_hostname(args.value) + ".")
+        except host.HostError as e:
+            return fail(e)
+        return 0
+    i = host.info()
+    s = host.summary()
+    c = host.clock()
+    rows = [[L("Rechner", "Machine"), os.uname().nodename], ["System", f"{config.os_name()} · {config.base()}"],
+            ["Kernel", os.uname().release], [L("Prozessor", "Processor"), f"{(i.get('cpu') or {}).get('model') or '–'} · {s.get('cores')} " + L("Kerne", "cores")],
+            [L("Speicher", "Memory"), f"{motd.memory()}"], [L("Platte", "Disk"), motd.disk("/")],
+            [L("Läuft seit", "Up for"), motd.uptime()], [L("Zeitzone", "Time zone"), c["timezone"] + (L(" · Zeit aus dem Netz", " · time from the network") if c["ntp"] else "")]]
+    table(rows)
+    return 0
+
+
+def timecmd(args) -> int:
+    if args.zone is None and args.ntp is None:
+        c = host.clock()
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {c['timezone']}")
+        print(L("Zeit aus dem Netz (NTP): ", "Time from the network (NTP): ") + (L("an", "on") if c["ntp"] else L("aus", "off"))
+              + (L(", abgeglichen", ", in sync") if c["synced"] else ""))
+        return 0
+    if not need_root():
+        return 1
+    try:
+        host.set_clock(timezone=args.zone, ntp=None if args.ntp is None else on_off(args.ntp))
+    except host.HostError as e:
+        return fail(e)
+    return timecmd(type("A", (), {"zone": None, "ntp": None})())
+
+
+def keyboardcmd(args) -> int:
+    k = host.keyboard()
+    if not args.layout:
+        print(L("Tastatur: ", "Keyboard: ") + str(k.get("layout") or "–"))
+        table([[code, name] for code, name in host.LAYOUTS])
+        return 0
+    if not need_root():
+        return 1
+    try:
+        host.set_keyboard(args.layout)
+    except host.HostError as e:
+        return fail(e)
+    print(L("Tastatur: ", "Keyboard: ") + args.layout)
+    return 0
+
+
+def network(_args) -> int:
+    n = host.network()
+    shown = [i for i in n["interfaces"] if not i["name"].startswith("veth")]     # a container's end of its cable, not a port of this machine
+    rows = [[i["name"], L("verbunden", "up") if i["up"] else L("getrennt", "down"), ", ".join(i["addresses"]) or "–", i.get("mac") or ""] for i in shown]
+    table(rows, [L("Anschluss", "Interface"), L("Zustand", "State"), L("Adressen", "Addresses"), "MAC"])
+    print(f"\n{L('Gateway', 'Gateway')}: {n.get('gateway') or '–'}   DNS: {', '.join(n.get('dns') or []) or '–'}")
+    return 0
+
+
+def power(args) -> int:
+    if not need_root():
+        return 1
+    what = L("neu starten", "restart") if args.cmd == "reboot" else L("ausschalten", "power off")
+    if not ask(L(f"Den Rechner jetzt {what}?", f"{what.capitalize()} the machine now?"), args.yes):
+        print(L("Nichts geändert.", "Nothing changed."))
+        return 1
+    try:
+        host.power(args.cmd)
+    except host.HostError as e:
+        return fail(e)
+    print(L("In zwei Sekunden.", "In two seconds."))
+    return 0
+
+
+# ---------------------------------------------------------------- the parser
+
+def register(sub) -> dict:
+    """The subcommands, on manager.main's parser; returns which function each runs."""
+    u = sub.add_parser("user", help=L("Konten: list, add, remove, passwd, admin, ssh-password", "accounts: list, add, remove, passwd, admin, ssh-password"))
+    u.add_argument("action", choices=["list", "add", "remove", "passwd", "admin", "ssh-password"], nargs="?", default="list")
+    u.add_argument("name", nargs="?")
+    u.add_argument("value", nargs="?", help="on|off")
+    u.add_argument("--fullname", help=L("der ganze Name", "the full name"))
+    u.add_argument("--admin", action="store_true", help=L("darf verwalten", "may manage"))
+    u.add_argument("-y", "--yes", action="store_true")
+    s = sub.add_parser("service", help=L("Dienste: list, status, start, stop, restart, enable, disable, log", "services: list, status, start, stop, restart, enable, disable, log"))
+    s.add_argument("action", choices=["list", "status", "start", "stop", "restart", "enable", "disable", "log"], nargs="?", default="list")
+    s.add_argument("name", nargs="?")
+    s.add_argument("--failed", action="store_true", help=L("nur fehlgeschlagene", "only failed ones"))
+    s.add_argument("-n", "--lines", type=int, default=50)
+    p = sub.add_parser("update", help=L("Updates: status, check, install, auto on|off", "updates: status, check, install, auto on|off"))
+    p.add_argument("action", choices=["status", "check", "install", "auto"], nargs="?", default="status")
+    p.add_argument("value", nargs="?", help="on|off")
+    p.add_argument("-y", "--yes", action="store_true")
+    h = sub.add_parser("host", help=L("der Rechner; host name NEU benennt ihn", "the machine; host name NEW renames it"))
+    h.add_argument("action", choices=["info", "name"], nargs="?", default="info")
+    h.add_argument("value", nargs="?")
+    t = sub.add_parser("time", help=L("Uhrzeit, Zeitzone, NTP", "time, time zone, NTP"))
+    t.add_argument("--zone", help="Europe/Berlin …")
+    t.add_argument("--ntp", choices=["on", "off"])
+    k = sub.add_parser("keyboard", help=L("die Tastaturbelegung", "the keyboard layout"))
+    k.add_argument("layout", nargs="?")
+    sub.add_parser("network", help=L("Anschlüsse, Adressen, Gateway, DNS", "interfaces, addresses, gateway, DNS"))
+    for c in ("reboot", "poweroff"):
+        x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
+        x.add_argument("-y", "--yes", action="store_true")
+    return {"user": user, "service": service, "update": update, "host": hostcmd, "time": timecmd,
+            "keyboard": keyboardcmd, "network": network, "reboot": power, "poweroff": power}

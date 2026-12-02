@@ -4,7 +4,7 @@ import curses
 
 import pytest
 
-from akari import host, manager, roles
+from akari import accounts, host, manager, roles
 
 
 def test_job_names_say_what_apt_does():
@@ -145,7 +145,7 @@ def test_q_ends_and_tab_goes_round(mgr):
     assert mgr.page == "roles"
     mgr.key(curses.KEY_BTAB)
     mgr.key(curses.KEY_BTAB)
-    assert mgr.page == "updates"
+    assert mgr.page == "system"
     assert mgr.key("q") is False
 
 
@@ -182,3 +182,80 @@ def test_the_mouse_switches_pages_and_presses_the_hints(mgr, monkeypatch):
     monkeypatch.setattr(curses, "getmouse", lambda: (0, x0, y, 0, curses.BUTTON1_CLICKED))
     mgr.key(curses.KEY_MOUSE)
     assert mgr.help
+
+
+
+class Acct:
+    def __init__(self, name, admin=False, ssh=False):
+        self.name, self.fullname, self.admin, self.ssh_password, self.created, self.home = name, name.title(), admin, ssh, 0, f"/home/{name}"
+
+
+def test_a_new_account_from_the_form(mgr, monkeypatch):
+    mgr.root = True
+    made = []
+    monkeypatch.setattr(accounts, "create", lambda *a: made.append(a))
+    monkeypatch.setattr(manager.threading, "Thread", lambda target, daemon: type("T", (), {"start": lambda self: target()})())
+    mgr.data.values["accounts"] = [Acct("lucy", admin=True)]
+    mgr.go("accounts")
+    mgr.draw()
+    assert "lucy" in mgr.scr.screen() and "verwaltet" in mgr.scr.screen()
+    mgr.key("n")
+    assert mgr.form and mgr.form["title"] == "Neues Konto"
+    for ch in "fiona":
+        mgr.key(ch)
+    mgr.key("\t")                                   # the full name stays empty
+    for field in ("geheim", "geheim"):
+        mgr.key("\t")
+        for ch in field:
+            mgr.key(ch)
+    mgr.key("\t")
+    mgr.key(" ")                                     # may manage
+    mgr.draw()
+    assert "••••••" in mgr.scr.screen() and "geheim" not in mgr.scr.screen()
+    mgr.key("\n")
+    assert made == [("fiona", "", "geheim", True)] and mgr.form is None
+
+
+def test_mismatched_passwords_change_nothing(mgr, monkeypatch):
+    mgr.root = True
+    monkeypatch.setattr(accounts, "update", lambda *a, **k: pytest.fail("not the same"))
+    mgr.data.values["accounts"] = [Acct("lucy")]
+    mgr.go("accounts")
+    mgr.key("\n")
+    for ch in "eins":
+        mgr.key(ch)
+    mgr.key("\t")
+    for ch in "zwei":
+        mgr.key(ch)
+    mgr.key("\n")
+    assert "nicht gleich" in mgr.msg[0]
+
+
+def test_the_system_page_and_a_restart_that_asks(mgr, monkeypatch):
+    mgr.root = True
+    mgr.data.values["sys"] = {"hostname": "akari", "clock": {"timezone": "Europe/Berlin", "ntp": True},
+                              "keyboard": {"layout": "de"}, "network": {"interfaces": [{"name": "enp1s0", "up": True, "addresses": ["10.0.2.15/24"], "mac": "52:54"}], "gateway": "10.0.2.2", "dns": ["10.0.2.3"]}}
+    mgr.go("system")
+    mgr.draw()
+    s = mgr.scr.screen()
+    assert "Europe/Berlin" in s and "Deutsch" in s and "10.0.2.15/24" in s and "10.0.2.2" in s
+    monkeypatch.setattr(host, "power", lambda what: pytest.fail("not asked yet"))
+    for _ in range(4):
+        mgr.key(curses.KEY_DOWN)
+    mgr.key("\n")
+    assert mgr.modal and mgr.modal["danger"] and mgr.modal["focus"] == "cancel"
+
+
+def test_the_commands_for_accounts_and_services(monkeypatch, capsys):
+    from akari import cli, services
+    monkeypatch.setattr(accounts, "all", lambda: [Acct("lucy", admin=True)])
+    assert manager.main(["user", "list"]) == 0
+    assert "lucy" in capsys.readouterr().out
+    monkeypatch.setattr(cli, "is_root", lambda: False)
+    assert manager.main(["user", "add", "fiona"]) == 1 and "sudo" in capsys.readouterr().err
+    monkeypatch.setattr(services, "units", lambda: [{"name": "ssh.service", "active": "active", "sub": "running", "enabled": "enabled", "description": "OpenBSD Secure Shell server"},
+                                                    {"name": "x.service", "active": "failed", "sub": "failed", "enabled": None, "description": ""}])
+    assert manager.main(["service", "list", "--failed"]) == 0
+    out = capsys.readouterr().out
+    assert "x" in out and "ssh " not in out and "fehlgeschlagen" in out
+    assert manager.main(["service", "restart", "ssh"]) == 1           # not root
