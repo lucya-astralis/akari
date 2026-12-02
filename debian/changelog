@@ -10,8 +10,26 @@ akari (1.1.0) trixie; urgency=medium
     (editor, git, curl, network tools) are akari-server's now.
   * Without the Desktop role, akari-console.service writes the console's text:
     sign in here or over SSH and type akari.
+  * akari does all of the administration: user, service, update, share, host,
+    time, keyboard, network, firewall, plan, stack, fleet, reboot, poweroff;
+    the full-screen manager has pages for accounts and the system.
+  * Server first: the bar, the start menu, the desktop and the widgets of an
+    account that manages begin with the Server-Manager, services and roles;
+    a new Roles widget.
+  * File server: shares in the Freigaben app and with akari share, kept in
+    /etc/akari/shares.json, checked by testparm; Samba learns an account's
+    password when it is set or signs in.
+  * Network and firewall in the settings: DHCP or a fixed address per port
+    (systemd-networkd), a firewall of its own (nftables, the roles' ports
+    open while their role is). A change goes back by itself after 90 seconds
+    unless it is kept.
+  * The plan: akari plan, plan diff, plan apply, and a page under System; the
+    machine as one file and a file as a machine, without passwords.
+  * Stacks: akari stack applies several machines' plans over SSH.
+  * The fleet: machines join with sudo akari fleet join LEADER and a code both
+    sides show; the Server-Manager shows them under Fleet.
 
- -- Akari OS <packages@lucya.systems>  Wed, 02 Dec 2026 12:00:00 +0100
+ -- Akari OS <packages@lucya.systems>  Wed, 02 Dec 2026 23:00:00 +0100
 
 akari (1.0.0) trixie; urgency=medium
 
