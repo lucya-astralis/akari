@@ -266,6 +266,10 @@ def updates() -> dict:
         ok = u.get("Result", "success") == "success" and u.get("ExecMainStatus", "0") in ("0", "")
         _save(job=None, last={"job": s["job"], "ok": ok, "at": time.time()},
               **({"checked": time.time()} if s["job"] == "check" and ok else {}))
+        if str(s["job"]).startswith("role:"):
+            with contextlib.suppress(Exception):          # a role came or went: its ports follow it (firewall.py)
+                from . import firewall
+                firewall.refresh()
         s = _state()
     # what apt itself wrote (not systemd about it), in this run only
     since = s.get("started")

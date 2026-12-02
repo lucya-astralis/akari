@@ -235,6 +235,7 @@
   <symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></symbol>
   <symbol id="i-battery" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M3.5 7.5h15v9h-15zM20.5 10.5v3"/></symbol>
   <symbol id="i-net" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3.5 9a12 12 0 0 1 17 0M6.5 12.5a7.5 7.5 0 0 1 11 0M9.5 16a3 3 0 0 1 5 0M12 19.5h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M12 3l7 3v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6z"/></symbol>
   <symbol id="i-net-off" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3.5 9a12 12 0 0 1 17 0M9.5 16a3 3 0 0 1 5 0M12 19.5h.01M4 4l16 16"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M3 12h4l2-5 4 10 2-5h6"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M7 7h10v10H7zM10 10h4v4h-4zM9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></symbol>
@@ -448,6 +449,7 @@
         <a class="f-nav__item" href="#updates" data-page="updates" data-keys="updates aktualisieren upgrade automatisch apt sicherheit"><svg><use href="#i-refresh"/></svg>Updates</a>
         <a class="f-nav__item" href="#tastatur" data-page="tastatur" data-keys="tastatur keyboard layout belegung konsole sprache"><svg><use href="#i-keyboard"/></svg>Tastatur</a>
         <a class="f-nav__item" href="#netzwerk" data-page="netzwerk" data-keys="netzwerk network ip adresse dns gateway router mac lan"><svg><use href="#i-net"/></svg>Netzwerk</a>
+        <a class="f-nav__item" href="#firewall" data-page="firewall" data-keys="firewall ports offen sperren nftables regeln sicherheit ping" data-admin hidden><svg><use href="#i-shield"/></svg>Firewall</a>
         <a class="f-nav__item" href="#zeit" data-page="zeit" data-keys="datum uhrzeit zeit zeitzone ntp uhr"><svg><use href="#i-clock"/></svg>Datum &amp; Uhrzeit</a>
         <a class="f-nav__item" href="#ssh" data-page="ssh" data-keys="ssh schlüssel key fernzugriff terminal port passwort"><svg><use href="#i-term"/></svg>SSH</a>
         <a class="f-nav__item" href="#lucent" data-page="lucent" data-keys="lucent koppeln verwalten anmelden sso verknüpfen lucya"><svg><use href="#i-globe"/></svg>Lucent</a>
@@ -690,7 +692,8 @@
 
       <section class="page" data-page="netzwerk" hidden>
         <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Netzwerk</h2></header>
-        <p class="f-dim page__lede">Wie Akari OS im Netz steht. Eingerichtet wird das Netz von Debian (DHCP aus dem Installer); hier steht, was es gerade hat.</p>
+        <p class="f-dim page__lede">Wie Akari OS im Netz steht, und wie jeder Anschluss sich einrichtet: automatisch vom Router (DHCP) oder mit fester Adresse. Eine Änderung geht nach 90 Sekunden von selbst zurück, wenn du sie nicht behältst.</p>
+        <div data-net-pending></div>
         <div class="grp">
           <div class="opt"><span class="opt__txt"><b>Im Browser</b><small data-net-url>–</small></span><span class="f-badge" data-net-badge>–</span></div>
           <div class="opt"><span class="opt__txt"><b>Router</b><small data-net-gw>–</small></span></div>
@@ -698,6 +701,31 @@
         </div>
         <span class="f-label grp__label">Anschlüsse</span>
         <div class="grp" data-net-ifs></div>
+        <div data-net-form></div>
+      </section>
+
+      <section class="page" data-page="firewall" hidden>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Firewall</h2></header>
+        <p class="f-dim page__lede">Was von außen herein darf. Eingeschaltet kommt nur herein, was hier offen ist: SSH, die Ports der Rollen auf diesem Rechner und eigene Regeln. Eine Änderung geht nach 90 Sekunden von selbst zurück, wenn du sie nicht behältst.</p>
+        <div data-fw-pending></div>
+        <div class="grp">
+          <div class="opt"><span class="opt__txt"><b>Firewall</b><small data-fw-state>–</small></span>
+            <label class="f-switch"><input type="checkbox" data-fw="on"><i></i><span class="sr">Firewall</span></label></div>
+          <div class="opt"><span class="opt__txt"><b>Ping beantworten</b><small>Andere sehen, dass der Rechner da ist.</small></span>
+            <label class="f-switch"><input type="checkbox" data-fw="ping"><i></i><span class="sr">Ping</span></label></div>
+          <div class="opt"><span class="opt__txt"><b>SSH</b><small>Port 22, von überall. Aus: nur noch an der Konsole des Rechners.</small></span>
+            <label class="f-switch"><input type="checkbox" data-fw="ssh"><i></i><span class="sr">SSH</span></label></div>
+        </div>
+        <span class="f-label grp__label">Offen</span>
+        <div class="grp" data-fw-open></div>
+        <span class="f-label grp__label">Eigene Regel</span>
+        <div class="grp grp--form fw__new">
+          <label class="f-field"><span>Port</span><input class="f-input" data-fw-port placeholder="25565, 8000-8010/udp" translate="no"></label>
+          <label class="f-field"><span>Von</span><select class="f-input f-select" data-fw-from><option value="any">überall</option><option value="lan">nur lokales Netz</option></select></label>
+          <label class="f-field"><span>Wofür</span><input class="f-input" data-fw-note placeholder="Minecraft"></label>
+          <div class="sh__foot"><button class="f-btn f-btn--primary" data-fw-add><svg><use href="#i-plus"/></svg>Öffnen</button></div>
+        </div>
+        <p class="f-dim fw__docker" data-fw-docker hidden>Docker veröffentlicht die Ports seiner Container an der Firewall vorbei (über NAT): sie sind erreichbar, auch wenn sie hier nicht stehen.</p>
       </section>
 
       <section class="page" data-page="zeit" hidden>

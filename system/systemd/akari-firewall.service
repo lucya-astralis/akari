@@ -1,0 +1,16 @@
+[Unit]
+Description=Akari OS: the firewall (the table inet akari, from /etc/akari/firewall.json)
+Documentation=https://lucya.systems
+# before the network: the machine is never open between the network coming up and the table
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I -c "import sys; sys.path.insert(0, '/usr/lib/akari'); from akari import firewall; firewall.main()"
+
+[Install]
+WantedBy=multi-user.target

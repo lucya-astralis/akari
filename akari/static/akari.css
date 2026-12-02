@@ -1801,4 +1801,9 @@ button.w-mon__item{ cursor:pointer }
 /* Freigaben (apps/shares.js): the Server-Manager's rows, and a form under them */
 .sh__who{ display:flex; flex-wrap:wrap; gap:var(--s-3) var(--s-5) }
 .sh__foot{ display:flex; justify-content:flex-end; gap:var(--s-2); padding-bottom:var(--s-5) }
+.net__acts{ display:flex; align-items:center; gap:var(--s-2) }
+.net__wait{ border-color:var(--warn); margin-bottom:var(--s-5) }
+.fw__new{ grid-template-columns:1fr 1fr 1fr; column-gap:var(--s-4) }
+.fw__new .sh__foot{ grid-column:1 / -1 }
+.fw__docker{ margin-top:var(--s-4) }
 .sh__where{ font:400 var(--fs-chrome-sm)/1.4 var(--mono) }

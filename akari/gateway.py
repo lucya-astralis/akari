@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, host, lucent, roles, services, shares, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, firewall, host, lucent, netcfg, roles, services, shares, software, ssh
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -471,8 +471,75 @@ async def host_power(body: PowerIn, request: Request) -> dict:
 
 @app.get("/api/host/network")
 async def host_network(request: Request) -> dict:
-    _me(request)
-    return await asyncio.to_thread(host.network)
+    me = _me(request)
+    out = await asyncio.to_thread(host.network)
+    out["ports"] = await asyncio.to_thread(netcfg.ports)
+    out["pending"] = netcfg.pending() if me.admin else None
+    out["admin"] = me.admin
+    return out
+
+
+class FirewallIn(BaseModel):
+    on: bool | None = None
+    ping: bool | None = None
+    ssh: bool | None = None
+    rules: list[dict] | None = None
+
+
+@app.get("/api/firewall")
+async def get_firewall(request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(firewall.state)
+
+
+@app.put("/api/firewall")
+async def put_firewall(body: FirewallIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(firewall.change, {k: v for k, v in body.model_dump().items() if v is not None})
+    except firewall.FirewallError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/firewall/{what}")
+async def firewall_decide(what: str, request: Request) -> dict:
+    _admin(request)
+    if what not in ("keep", "revert"):
+        raise HTTPException(404)
+    try:
+        await asyncio.to_thread(firewall.keep if what == "keep" else firewall.revert)
+    except firewall.FirewallError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+class PortIn(BaseModel):
+    mode: str
+    address: str = ""
+    gateway: str = ""
+    dns: list[str] = []
+
+
+@app.put("/api/host/network/{port}")
+async def host_network_change(port: str, body: PortIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(netcfg.change, port, body.model_dump())
+    except netcfg.NetError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/host/network/{what}")
+async def host_network_decide(what: str, request: Request) -> dict:
+    """keep: the change stays; revert: back now (the timer would do it anyway)."""
+    _admin(request)
+    if what not in ("keep", "revert"):
+        raise HTTPException(404)
+    try:
+        await asyncio.to_thread(netcfg.keep if what == "keep" else netcfg.revert)
+    except netcfg.NetError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
 
 
 @app.get("/api/host/time")

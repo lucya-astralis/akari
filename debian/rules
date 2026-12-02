@@ -38,6 +38,7 @@ override_dh_auto_install:
 	# back to the core: its units
 	install -D -m 644 system/systemd/akari-console-font.service $(A)/usr/lib/systemd/system/akari-console-font.service
 	install -D -m 644 system/systemd/akari-console.service $(A)/usr/lib/systemd/system/akari-console.service
+	install -D -m 644 system/systemd/akari-firewall.service $(A)/usr/lib/systemd/system/akari-firewall.service
 	install -D -m 440 system/sudoers.d/akari $(A)/etc/sudoers.d/akari
 	install -D -m 755 system/motd/10-akari $(A)/etc/update-motd.d/10-akari
 	install -D -m 755 system/bin/akari $(A)/usr/bin/akari
@@ -88,7 +89,7 @@ override_dh_installsystemd:
 	# akarid on and running (akari-web); the sessions are templates akarid starts itself.
 	# akari-console writes the console's text where akari-web is not (akarid does it there).
 	dh_installsystemd -pakari-web akarid.service
-	dh_installsystemd -pakari akari-console-font.service akari-console.service
+	dh_installsystemd -pakari akari-console-font.service akari-console.service akari-firewall.service
 
 override_dh_clean:
 	dh_clean debian/build

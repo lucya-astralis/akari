@@ -359,13 +359,109 @@ def keyboardcmd(args) -> int:
     return 0
 
 
-def network(_args) -> int:
+def network(args) -> int:
+    from . import netcfg
+    act = getattr(args, "action", None) or "show"
+    if act in ("set", "keep", "revert", "drop"):
+        if not need_root():
+            return 1
+        try:
+            if act == "keep":
+                netcfg.keep()
+                print(L("Behalten.", "Kept."))
+                return 0
+            if act == "revert":
+                netcfg.revert()
+                print(L("Zurück wie vorher.", "Back as before."))
+                return 0
+            if not args.port:
+                print(L("Welcher Anschluss? akari network set ANSCHLUSS …", "Which port? akari network set PORT …"), file=sys.stderr)
+                return 2
+            if act == "drop":
+                netcfg.drop(args.port)
+                print(L(f"{args.port}: wieder wie ohne Akari.", f"{args.port}: as without Akari again."))
+                return 0
+            setting = {"mode": "dhcp" if args.dhcp else "static", "address": args.address or "", "gateway": args.gateway or "",
+                       "dns": [d for d in (args.dns or "").split(",") if d.strip()]}
+            p = netcfg.change(args.port, setting)
+        except netcfg.NetError as e:
+            return fail(e)
+        print(L(f"Geändert. Ohne Bestätigung geht es in {p.get('left', netcfg.WAIT)} Sekunden zurück.",
+                f"Changed. Without a yes it goes back in {p.get('left', netcfg.WAIT)} seconds."))
+        return keep_or_revert(netcfg)
     n = host.network()
     shown = [i for i in n["interfaces"] if not i["name"].startswith("veth")]     # a container's end of its cable, not a port of this machine
     rows = [[i["name"], L("verbunden", "up") if i["up"] else L("getrennt", "down"), ", ".join(i["addresses"]) or "–", i.get("mac") or ""] for i in shown]
     table(rows, [L("Anschluss", "Interface"), L("Zustand", "State"), L("Adressen", "Addresses"), "MAC"])
     print(f"\n{L('Gateway', 'Gateway')}: {n.get('gateway') or '–'}   DNS: {', '.join(n.get('dns') or []) or '–'}")
     return 0
+
+
+def firewallcmd(args) -> int:
+    from . import firewall
+    act = args.action or "status"
+    if act == "status":
+        st = firewall.state()
+        print(L("Firewall: ", "Firewall: ") + (L("an", "on") if st["on"] else L("aus (alles darf herein)", "off (everything may come in)")))
+        if st["on"]:
+            where = {"any": L("überall", "everywhere"), "lan": L("lokales Netz", "local network")}
+            table([[r["port"], where.get(r["from"], r["from"]), _t(r.get("comment") or ""), L("Rolle", "role") if r.get("role") not in (None, "ssh") else ""]
+                   for r in st["open"]], [L("Offen", "Open"), L("Von", "From"), "", ""])
+            print(L("Ping: ", "Ping: ") + (L("ja", "yes") if st["ping"] else L("nein", "no")))
+            if st["docker"]:
+                print(f"{motd.DIM}" + L("Docker veröffentlicht Ports an der Firewall vorbei.", "Docker publishes ports past the firewall.") + motd.RESET)
+        if st["pending"]:
+            print(L(f"Eine Änderung wartet noch {st['pending']['left']} s: akari firewall keep", f"A change waits {st['pending']['left']} s more: akari firewall keep"))
+        return 0
+    if not need_root():
+        return 1
+    try:
+        if act == "keep":
+            firewall.keep()
+            print(L("Behalten.", "Kept."))
+            return 0
+        if act == "revert":
+            firewall.revert()
+            print(L("Zurück wie vorher.", "Back as before."))
+            return 0
+        s = firewall.load()
+        if act in ("on", "off"):
+            s["on"] = act == "on"
+        elif act == "ping":
+            s["ping"] = on_off(args.value or "on")
+        elif act == "allow":
+            if not args.value:
+                return fail(L("Welcher Port? akari firewall allow 25565/tcp [--from lan]", "Which port? akari firewall allow 25565/tcp [--from lan]"))
+            s["rules"] = [r for r in s["rules"] if r["port"] != firewall.check_rule({"port": args.value})["port"]] + [{"port": args.value, "from": args.source, "comment": args.comment or ""}]
+        elif act == "deny":
+            port = firewall.check_rule({"port": args.value or ""})["port"]
+            if not any(r["port"] == port for r in s["rules"]):
+                return fail(L("Diese Regel gibt es nicht (Ports von Rollen folgen ihrer Rolle).", "There is no such rule (roles' ports follow their role)."))
+            s["rules"] = [r for r in s["rules"] if r["port"] != port]
+        firewall.change(s)
+    except firewall.FirewallError as e:
+        return fail(e)
+    print(L("Geändert.", "Changed."))
+    return keep_or_revert(firewall, "firewall")
+
+
+def keep_or_revert(netcfg, cmd: str = "network") -> int:
+    """Ask, here, whether the change stays; no answer in time (or the connection gone) and the timer takes it back."""
+    import select
+    if not sys.stdin.isatty():
+        print(L(f"akari {cmd} keep, sonst geht es von selbst zurück.", f"akari {cmd} keep, or it goes back by itself."))
+        return 0
+    print(L("Noch erreichbar? Behalten? [j/N] ", "Still reachable? Keep it? [y/N] "), end="", flush=True)
+    left = (netcfg.pending() or {}).get("left", 0)
+    ready, _, _ = select.select([sys.stdin], [], [], max(1, left - 2))
+    answer = sys.stdin.readline().strip().lower() if ready else ""
+    if answer in ("j", "ja", "y", "yes"):
+        netcfg.keep()
+        print(L("Behalten.", "Kept."))
+        return 0
+    netcfg.revert()
+    print(L("\nZurück wie vorher.", "\nBack as before."))
+    return 1
 
 
 def power(args) -> int:
@@ -420,9 +516,20 @@ def register(sub) -> dict:
     t.add_argument("--ntp", choices=["on", "off"])
     k = sub.add_parser("keyboard", help=L("die Tastaturbelegung", "the keyboard layout"))
     k.add_argument("layout", nargs="?")
-    sub.add_parser("network", help=L("Anschlüsse, Adressen, Gateway, DNS", "interfaces, addresses, gateway, DNS"))
+    n = sub.add_parser("network", help=L("Anschlüsse, Adressen, Gateway, DNS; set ändert, mit Weg zurück", "interfaces, addresses, gateway, DNS; set changes, with a way back"))
+    n.add_argument("action", choices=["show", "set", "keep", "revert", "drop"], nargs="?", default="show")
+    n.add_argument("port", nargs="?")
+    n.add_argument("--dhcp", action="store_true", help=L("Adresse vom Router", "address from the router"))
+    n.add_argument("--address", help="192.168.1.10/24")
+    n.add_argument("--gateway", help="192.168.1.1")
+    n.add_argument("--dns", help="1.1.1.1,9.9.9.9")
+    w = sub.add_parser("firewall", help=L("Firewall: status, on, off, allow PORT, deny PORT, ping on|off", "firewall: status, on, off, allow PORT, deny PORT, ping on|off"))
+    w.add_argument("action", choices=["status", "on", "off", "allow", "deny", "ping", "keep", "revert"], nargs="?", default="status")
+    w.add_argument("value", nargs="?", help="25565/tcp, 8000-8010/udp, on|off")
+    w.add_argument("--from", dest="source", default="any", help=L("any, lan oder ein Netz wie 192.168.1.0/24", "any, lan or a network like 192.168.1.0/24"))
+    w.add_argument("--comment")
     for c in ("reboot", "poweroff"):
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
     return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
-            "keyboard": keyboardcmd, "network": network, "reboot": power, "poweroff": power}
+            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "reboot": power, "poweroff": power}

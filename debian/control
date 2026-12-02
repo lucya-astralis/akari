@@ -18,7 +18,8 @@ Depends: ${misc:Depends},
          procps,
          iproute2,
          sudo,
-         openssh-server
+         openssh-server,
+         nftables
 Recommends: akari-shell, unattended-upgrades
 Description: your own server on Debian, managed in the browser or with akari
  Akari OS is a server of your own: roles (containers, file sharing, ...),

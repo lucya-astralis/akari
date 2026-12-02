@@ -1,5 +1,6 @@
 """Akari on a real system: which users are accounts, sshd's file, the console."""
 import grp
+import os
 import pwd
 
 import pytest
@@ -120,3 +121,38 @@ def test_one_version_from_disk_not_os_release(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "__file__", str(fake))
     assert config.installed_version() == "9.9.9"
     assert config.os_name() == "Akari OS 9.9.9"
+
+
+def test_a_network_setting_is_checked_and_written(monkeypatch, tmp_path):
+    from akari import netcfg
+    monkeypatch.setattr(netcfg.Path, "exists", lambda self: True if str(self).startswith("/sys/class/net/") else os.path.exists(self))
+    s = netcfg.check("ens3", {"mode": "static", "address": "192.168.1.10/24", "gateway": "192.168.1.1", "dns": ["1.1.1.1", " "]})
+    assert s == {"mode": "static", "address": "192.168.1.10/24", "gateway": "192.168.1.1", "dns": ["1.1.1.1"]}
+    text = netcfg.text("ens3", s)
+    assert "Name=ens3" in text and "Address=192.168.1.10/24" in text and "Gateway=192.168.1.1" in text and "DNS=1.1.1.1" in text
+    d = netcfg.text("ens3", netcfg.check("ens3", {"mode": "dhcp", "dns": ["9.9.9.9"]}))
+    assert "DHCP=yes" in d and "UseDNS=no" in d
+    for bad, msg in [({"mode": "static", "address": "192.168.1.10"}, "Präfix"), ({"mode": "static", "address": "10.0.0.5/24", "gateway": "192.168.1.1"}, "nicht im Netz"),
+                     ({"mode": "dhcp", "dns": ["eins"]}, "keine IP"), ({"mode": "?"}, "DHCP")]:
+        with pytest.raises(netcfg.NetError, match=msg):
+            netcfg.check("ens3", bad)
+    with pytest.raises(netcfg.NetError, match="Anschluss"):
+        netcfg.check("ens3; rm", {"mode": "dhcp"})
+
+
+def test_the_firewall_lets_in_what_is_asked_for(monkeypatch):
+    from akari import firewall
+    monkeypatch.setattr(firewall, "role_ports", lambda: [{"port": "443/tcp", "from": "any", "comment": "Desktop", "role": "desktop"}])
+    s = {"on": True, "ping": False, "ssh": True, "rules": [firewall.check_rule({"port": "25565", "from": "lan", "comment": "Minecraft"}),
+                                                           firewall.check_rule({"port": "8000-8010/udp", "from": "192.168.1.7/24"})]}
+    t = firewall.text(s)
+    assert "policy drop" in t and "tcp dport 22 accept" in t and "tcp dport 443 accept" in t
+    assert "ip saddr @lan4 tcp dport 25565 accept" in t and "ip6 saddr @lan6 tcp dport 25565 accept" in t
+    assert "ip saddr 192.168.1.0/24 udp dport 8000-8010 accept" in t and "echo-request" not in t
+    off = firewall.text({**s, "on": False})
+    assert "policy drop" not in off and "delete table inet akari" in off
+    for bad in ("http", "70000/tcp", "22/sctp", "9000-8000/tcp"):
+        with pytest.raises(firewall.FirewallError):
+            firewall.check_rule({"port": bad})
+    with pytest.raises(firewall.FirewallError):
+        firewall.check_rule({"port": "22", "from": "nachbarn"})

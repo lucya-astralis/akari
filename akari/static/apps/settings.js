@@ -31,6 +31,7 @@
         $('[data-main]', el).scrollTop = 0;
         if (page === 'workspace') { Akari.loadSystem(); loadHost(); }
         if (page === 'netzwerk') loadNet();
+        if (page === 'firewall') loadFw();
         if (page === 'zeit') loadTime();
         if (page === 'konten') loadAccounts();
         if (page === 'schreibtisch') loadDesks();
@@ -149,7 +150,7 @@
         $$('[data-name]', el).forEach(n => n.textContent = me.fullname);
         $$('[data-fullname]', el).forEach(n => n.textContent = me.fullname);
         $('[data-acct-note]', el).textContent = `${me.name} · UID ${me.uid}${me.admin ? ` · ${Akari.t('darf Konten verwalten')}` : ''}`;
-        $('[data-nav] [data-admin]', el).hidden = !me.admin;
+        $$('[data-nav] [data-admin]', el).forEach(n => { n.hidden = !me.admin; });
         const n = $('[data-sys="user"]', el); if (n) n.textContent = `${me.fullname} (${me.name}, UID ${me.uid})`;
       };
       const formName = $('[data-form="name"]', el), formPw = $('[data-form="password"]', el);
@@ -419,18 +420,132 @@
         try { await Akari.api('/api/host/power', { method: 'POST', json: { action: p.dataset.power } }); Akari.notify(Akari.t(off ? 'Akari OS schaltet aus.' : 'Akari OS startet neu.')); } catch {}
       });
 
-      /* network: what Debian has set up */
+      /* network: each port as it is, and how it sets itself up (netcfg.py). A change waits to be
+         kept: a banner counts down, and without "Behalten" the machine goes back by itself. */
+      let net = null, netEdit = null, netTick = null;
+      const BY = { akari: 'von Akari eingerichtet', ifupdown: 'von ifupdown (Installer)', networkd: 'von systemd-networkd', '?': '' };
+      const drawPending = () => {
+        const box = $('[data-net-pending]', el), p = net?.pending;
+        clearInterval(netTick);
+        if (!p) { box.innerHTML = ''; return; }
+        const until = Date.now() + p.left * 1000;
+        const s = p.setting || {}, ip = s.mode === 'static' ? s.address.split('/')[0] : '';
+        box.innerHTML = `<div class="grp net__wait"><div class="opt"><span class="opt__txt"><b>${esc(Akari.t('Neue Einstellung für'))} <span translate="no">${esc(p.port)}</span>: ${esc(Akari.t('behalten?'))}</b>
+            <small>${esc(Akari.t('Sonst geht es von selbst zurück in'))} <b data-net-left>${p.left}</b> s.${ip && ip !== location.hostname ? ` ${esc(Akari.t('Antwortet diese Seite nicht mehr, dann unter der neuen Adresse öffnen und dort behalten:'))} <a href="https://${esc(ip)}/" target="_blank" translate="no">https://${esc(ip)}/</a>` : ''}</small></span>
+            <span class="net__acts"><button class="f-btn f-btn--sm" data-net-revert>${esc(Akari.t('Zurück'))}</button><button class="f-btn f-btn--sm f-btn--primary" data-net-keep>${esc(Akari.t('Behalten'))}</button></span></div></div>`;
+        netTick = setInterval(() => {
+          const left = Math.max(0, Math.round((until - Date.now()) / 1000)), n = $('[data-net-left]', el);
+          if (n) n.textContent = left;
+          if (!left) { clearInterval(netTick); setTimeout(loadNet, 3000); }
+        }, 1000);
+      };
+      const drawForm = () => {
+        const box = $('[data-net-form]', el);
+        if (!netEdit) { box.innerHTML = ''; return; }
+        const port = net.ports.find(x => x.name === netEdit.port) || {}, s = netEdit;
+        box.innerHTML = `<span class="f-label grp__label">${esc(Akari.t('Einrichten'))}: <span translate="no">${esc(s.port)}</span></span>
+          <div class="grp grp--form">
+            <div class="f-seg" role="radiogroup">${[['dhcp', 'Automatisch (DHCP)'], ['static', 'Feste Adresse']].map(([v, l]) =>
+              `<input type="radio" name="net-mode" id="net-${v}" value="${v}" ${s.mode === v ? 'checked' : ''}><label for="net-${v}">${esc(Akari.t(l))}</label>`).join('')}<span class="f-seg__thumb"></span></div>
+            <label class="f-field" data-net-static ${s.mode === 'dhcp' ? 'hidden' : ''}><span>${esc(Akari.t('Adresse mit Präfix'))}</span><input class="f-input" name="address" value="${esc(s.address || port.addresses?.[0] || '')}" placeholder="192.168.1.10/24" translate="no"></label>
+            <label class="f-field" data-net-static ${s.mode === 'dhcp' ? 'hidden' : ''}><span>${esc(Akari.t('Router (Gateway)'))}</span><input class="f-input" name="gateway" value="${esc(s.gateway || net.gateway || '')}" placeholder="192.168.1.1" translate="no"></label>
+            <label class="f-field"><span>DNS</span><input class="f-input" name="dns" value="${esc((s.dns || []).join(', '))}" placeholder="${esc(Akari.t('leer: vom Router'))}" translate="no">
+              <small>${esc(Akari.t('Mehrere mit Komma, zum Beispiel 1.1.1.1, 9.9.9.9.'))}</small></label>
+            <div class="sh__foot"><button class="f-btn" data-net-cancel>${esc(Akari.t('Abbrechen'))}</button><button class="f-btn f-btn--primary" data-net-apply>${esc(Akari.t('Übernehmen'))}</button></div>
+          </div>`;
+        Facet.layout?.();
+      };
       const loadNet = async () => {
         let n; try { n = await Akari.api('/api/host/network', { quiet: true }); } catch { return; }
+        net = n;
         const up = n.interfaces.some(i => i.up && i.addresses.length);
         $('[data-net-url]', el).textContent = n.url || Akari.t('Keine Adresse');
         const b = $('[data-net-badge]', el); b.className = `f-badge ${up ? 'f-badge--ok' : ''}`; b.textContent = Akari.t(up ? 'verbunden' : 'getrennt');
         $('[data-net-gw]', el).textContent = n.gateway || Akari.t('Keiner');
         $('[data-net-dns]', el).textContent = n.dns.join(', ') || Akari.t('Keiner');
-        $('[data-net-ifs]', el).innerHTML = n.interfaces.map(i => `
-          <div class="opt"><span class="opt__txt"><b>${esc(i.name)}</b><small>${esc(i.addresses.join(' · ') || Akari.t('Keine Adresse'))}${i.mac ? ` · ${esc(i.mac)}` : ''}</small></span>
-            <span class="f-badge ${i.up ? 'f-badge--ok' : ''}">${esc(Akari.t(i.up ? 'an' : 'aus'))}</span></div>`).join('') || `<div class="opt"><span class="opt__txt"><small>${esc(Akari.t('Keine Anschlüsse'))}</small></span></div>`;
+        $('[data-net-ifs]', el).innerHTML = (n.ports || []).map(i => `
+          <div class="opt"><span class="opt__txt"><b translate="no">${esc(i.name)}</b><small>${esc(i.addresses.join(' · ') || Akari.t('Keine Adresse'))}${i.mac ? ` · ${esc(i.mac)}` : ''}${BY[i.by] ? ` · ${esc(Akari.t(BY[i.by]))}` : ''}</small></span>
+            <span class="net__acts"><span class="f-badge ${i.up ? 'f-badge--ok' : ''}">${esc(Akari.t(i.setting ? (i.setting.mode === 'dhcp' ? 'DHCP' : 'fest') : i.dhcp ? 'DHCP' : i.up ? 'an' : 'aus'))}</span>
+            ${n.admin ? `<button class="f-btn f-btn--sm" data-net-edit="${esc(i.name)}" ${n.pending ? 'disabled' : ''}>${esc(Akari.t('Einrichten'))}</button>` : ''}</span></div>`).join('')
+          || `<div class="opt"><span class="opt__txt"><small>${esc(Akari.t('Keine Anschlüsse'))}</small></span></div>`;
+        drawPending();
+        drawForm();
       };
+      el.addEventListener('change', e => {
+        if (e.target.name !== 'net-mode' || !netEdit) return;
+        netEdit.mode = e.target.value;
+        el.querySelectorAll('[data-net-static]').forEach(f => { f.hidden = netEdit.mode === 'dhcp'; });
+      });
+      el.addEventListener('click', async e => {
+        const b = e.target.closest('[data-net-edit], [data-net-cancel], [data-net-apply], [data-net-keep], [data-net-revert]'); if (!b) return;
+        if (b.dataset.netEdit) {
+          const port = net.ports.find(x => x.name === b.dataset.netEdit);
+          netEdit = { port: port.name, ...(port.setting || { mode: port.dhcp ? 'dhcp' : 'static', address: port.addresses[0] || '', gateway: net.gateway || '', dns: [] }) };
+          return drawForm();
+        }
+        if ('netCancel' in b.dataset) { netEdit = null; return drawForm(); }
+        if ('netKeep' in b.dataset || 'netRevert' in b.dataset) {
+          b.disabled = true;
+          try { await Akari.api(`/api/host/network/${'netKeep' in b.dataset ? 'keep' : 'revert'}`, { method: 'POST' }); } catch {}
+          return setTimeout(loadNet, 'netRevert' in b.dataset ? 2500 : 300);
+        }
+        if ('netApply' in b.dataset) {
+          const f = $('[data-net-form]', el), v = n => $(`[name="${n}"]`, f)?.value.trim() || '';
+          const body = { mode: netEdit.mode, address: v('address'), gateway: v('gateway'), dns: v('dns').split(/[\s,]+/).filter(Boolean) };
+          b.disabled = true;
+          try { await Akari.api(`/api/host/network/${encodeURIComponent(netEdit.port)}`, { method: 'PUT', json: body }); netEdit = null; } catch { b.disabled = false; return; }
+          setTimeout(loadNet, 1500);
+        }
+      });
+
+      /* firewall (firewall.py): what may come in; a change waits to be kept, as the network's does */
+      let fw = null, fwTick = null;
+      const loadFw = async () => {
+        try { fw = await Akari.api('/api/firewall', { quiet: true }); } catch { return; }
+        for (const k of ['on', 'ping', 'ssh']) { const i = $(`[data-fw="${k}"]`, el); i.checked = fw[k]; i.disabled = !!fw.pending; }
+        $('[data-fw-state]', el).textContent = Akari.t(fw.on ? 'An: nur Offenes kommt herein.' : 'Aus: alles darf herein, wie Debian es ausliefert.');
+        const from = f => ({ any: Akari.t('überall'), lan: Akari.t('nur lokales Netz') }[f] || f);
+        $('[data-fw-open]', el).innerHTML = fw.open.map(r => `
+          <div class="opt"><span class="opt__txt"><b translate="no">${esc(r.port)}</b><small>${esc(Akari.t(r.comment || ''))} · ${esc(from(r.from))}</small></span>
+            ${r.role ? `<span class="f-badge">${esc(Akari.t(r.role === 'ssh' ? 'SSH' : 'Rolle'))}</span>` : `<button class="f-btn f-btn--sm f-btn--ghost" data-fw-drop="${esc(r.port)}" ${fw.pending ? 'disabled' : ''}>${esc(Akari.t('Schließen'))}</button>`}</div>`).join('')
+          || `<div class="opt"><span class="opt__txt"><small>${esc(Akari.t('Nichts offen.'))}</small></span></div>`;
+        $('[data-fw-docker]', el).hidden = !(fw.on && fw.docker);
+        const box = $('[data-fw-pending]', el), p = fw.pending;
+        clearInterval(fwTick);
+        if (!p) { box.innerHTML = ''; return; }
+        const until = Date.now() + p.left * 1000;
+        box.innerHTML = `<div class="grp net__wait"><div class="opt"><span class="opt__txt"><b>${esc(Akari.t('Neue Firewall-Regeln: behalten?'))}</b>
+            <small>${esc(Akari.t('Sonst geht es von selbst zurück in'))} <b data-fw-left>${p.left}</b> s.</small></span>
+            <span class="net__acts"><button class="f-btn f-btn--sm" data-fw-decide="revert">${esc(Akari.t('Zurück'))}</button><button class="f-btn f-btn--sm f-btn--primary" data-fw-decide="keep">${esc(Akari.t('Behalten'))}</button></span></div></div>`;
+        fwTick = setInterval(() => {
+          const left = Math.max(0, Math.round((until - Date.now()) / 1000)), n = $('[data-fw-left]', el);
+          if (n) n.textContent = left;
+          if (!left) { clearInterval(fwTick); setTimeout(loadFw, 3000); }
+        }, 1000);
+      };
+      const fwChange = async body => {
+        try { await Akari.api('/api/firewall', { method: 'PUT', json: body }); } catch {}
+        loadFw();
+      };
+      el.addEventListener('change', e => {
+        const k = e.target.dataset.fw; if (!k || !fw) return;
+        fwChange({ [k]: e.target.checked });
+      });
+      el.addEventListener('click', async e => {
+        const b = e.target.closest('[data-fw-add], [data-fw-drop], [data-fw-decide]'); if (!b || !fw) return;
+        const own = fw.rules;
+        if ('fwAdd' in b.dataset) {
+          const port = $('[data-fw-port]', el).value.trim(); if (!port) return;
+          await fwChange({ rules: [...own, { port, from: $('[data-fw-from]', el).value, comment: $('[data-fw-note]', el).value.trim() }] });
+          $('[data-fw-port]', el).value = ''; $('[data-fw-note]', el).value = '';
+        } else if (b.dataset.fwDrop) {
+          await fwChange({ rules: own.filter(r => r.port !== b.dataset.fwDrop) });
+        } else {
+          b.disabled = true;
+          try { await Akari.api(`/api/firewall/${b.dataset.fwDecide}`, { method: 'POST' }); } catch {}
+          loadFw();
+        }
+      });
 
       /* date and time: the system's clock, its zone, network time */
       let zones = null, tzTick = null, tz = null;
