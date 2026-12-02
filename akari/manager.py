@@ -72,6 +72,10 @@ EN = {
     "Nur lesen. Zum Ändern: sudo akari (oder einfach eine Änderung wählen).": "Read-only. To change things: sudo akari (or just pick a change).",
     "Esc schließt": "Esc closes", "Noch nichts.": "Nothing yet.", "Schon von Hand eingerichtet: als Rolle übernommen.": "Set up by hand before: taken over as a role.",
     # roles.py
+    "Die Oberfläche im Browser: Fenster, Apps und die ganze Verwaltung. Ohne sie verwaltet akari in der Konsole.":
+        "The interface in the browser: windows, apps and all of the administration. Without it, akari manages at the console.",
+    "Die Oberfläche im Browser verschwindet, auch diese hier, sobald apt fertig ist. Danach: an der Konsole oder per SSH anmelden und akari eingeben. Konten und Dateien bleiben.":
+        "The interface in the browser goes away, this one too, once apt is done. Then: sign in at the console or over SSH and type akari. Accounts and files stay.",
     "Container-Host": "Container host", "Dateiserver": "File server", "Spieleserver": "Game servers", "Medienserver": "Media server",
     "Docker und Compose: Dienste in Containern, neben dem Desktop.": "Docker and Compose: services in containers, next to the desktop.",
     "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.": "Samba: share folders on the network, for Windows, macOS and Linux.",
@@ -274,6 +278,7 @@ class Reexec(Exception):
 def _summary() -> dict:
     s = host.summary()
     s["ip"] = motd.address()
+    s["web"] = motd.AKARID.exists()
     s["uptime_text"] = motd.uptime()
     return s
 
@@ -432,7 +437,8 @@ class Manager:
         x += self.put(0, x, f" {config.installed_version()}", self.c["dim"])
         x += self.put(0, x, "  ·  ", self.c["line"])
         self.put(0, x, config.HOSTNAME if hasattr(config, "HOSTNAME") else os.uname().nodename, curses.A_BOLD)
-        right = f"{('https://' + s['ip'] + '/') if s.get('ip') else L('kein Netz', 'no network')}   {time.strftime('%H:%M')} "
+        where = (f"https://{s['ip']}/" if s.get("web", True) else s["ip"]) if s.get("ip") else L("kein Netz", "no network")
+        right = f"{where}   {time.strftime('%H:%M')} "
         self.put(0, W - len(right) - 1, right, self.c["dim"])
         self.put(1, 0, self.g("─", "-") * W, self.c["line"])
         # the pages
@@ -495,7 +501,10 @@ class Manager:
         kw = 14
         self.section(y, x, "Dieser Rechner", w)
         y += 2
-        rows = [("Im Browser", f"https://{s['ip']}/" if s.get("ip") else "keine Netzwerkadresse", 0 if s.get("ip") else self.c["warn"])]
+        if s.get("web", True):
+            rows = [("Im Browser", f"https://{s['ip']}/" if s.get("ip") else "keine Netzwerkadresse", 0 if s.get("ip") else self.c["warn"])]
+        else:
+            rows = [("SSH", f"ssh {s['ip']}" if s.get("ip") else "keine Netzwerkadresse", 0 if s.get("ip") else self.c["warn"])]
         rows.append(("Läuft seit", s.get("uptime_text") or "–", 0))
         for k, v, a in rows:
             self.put(y, x, k, self.c["dim"])

@@ -30,6 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STATE = Path("/var/lib/akari")
+AKARID = Path(os.environ.get("AKARI_AKARID_UNIT", "/usr/lib/systemd/system/akarid.service"))   # the Desktop role (akari-web)
 
 # the mark: wings in Facet's violet, head and tail white (the fastfetch logo, smaller)
 LOGO = [
@@ -208,7 +209,8 @@ def lines() -> list[str]:
     rows = [
         ("", f"{WHITE}Akari OS{RESET} {v}{DIM} · {debian()}{RESET}" if v else f"{WHITE}Akari OS{RESET}"),
         ("", ""),
-        (L("Im Browser", "In a browser"), f"{WHITE}https://{ip}/{RESET}" if ip else f"{WARN}{L('keine Netzwerkadresse', 'no network address')}{RESET}"),
+        (L("Im Browser", "In a browser"), f"{WHITE}https://{ip}/{RESET}" if ip else f"{WARN}{L('keine Netzwerkadresse', 'no network address')}{RESET}") if AKARID.exists() else
+        ("SSH", f"{WHITE}ssh {ip}{RESET}{DIM} · {L('ohne Oberfläche im Browser (Rolle Desktop)', 'no interface in the browser (Desktop role)')}{RESET}" if ip else f"{WARN}{L('keine Netzwerkadresse', 'no network address')}{RESET}"),
         (L("Läuft seit", "Up for"), uptime()),
         (L("Last", "Load"), load()),
         (L("Speicher", "Memory"), memory()),

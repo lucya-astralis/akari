@@ -40,3 +40,24 @@ def test_a_role_is_there_with_its_metapackage_or_its_packages(monkeypatch):
     assert by["files"]["state"] == "adding"
     assert by["gaming"]["state"] == "soon"
     assert by["container"]["services"][0] == {"name": "docker.service", "active": "active"}
+
+
+def test_the_desktop_role_is_the_browser_and_keeps_the_core():
+    assert roles.meta("desktop") == "akari-desktop"
+    cmd = roles.command("desktop", "remove")
+    assert cmd[0] == "sh" and "apt-mark manual" in cmd[2] and "--autoremove akari-desktop akari-web" in cmd[2]
+    assert cmd[-3:] == ["akari", "akari-shell", "akari-server"]        # marked as wanted before apt takes anything
+    assert roles.command("desktop", "add")[-1] == "akari-desktop"
+
+
+def test_without_the_desktop_the_console_points_to_akari(monkeypatch, tmp_path):
+    from akari import console, motd
+    monkeypatch.setattr(console, "AKARID", tmp_path / "gone.service")
+    monkeypatch.setattr(motd, "AKARID", tmp_path / "gone.service")
+    monkeypatch.setenv("AKARI_LANG", "en")
+    out = console.text("10.0.2.15")
+    assert "Sign in here and type akari." in out and "ssh 10.0.2.15" in out and "https://" not in out and "▀▀▀▀▀▀▀▀" not in out
+    monkeypatch.setattr(motd, "COLOUR", False)
+    monkeypatch.setattr(motd, "address", lambda: "10.0.2.15")
+    welcome = "\n".join(motd.lines())
+    assert "ssh 10.0.2.15" in welcome and "In a browser" not in welcome

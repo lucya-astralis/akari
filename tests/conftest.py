@@ -12,6 +12,8 @@ _base = Path(tempfile.mkdtemp(prefix="akari-tests-"))
 os.environ.setdefault("AKARI_STATE", str(_base / "state"))
 os.environ.setdefault("AKARI_RUN", str(_base / "run"))
 os.environ["HOME"] = str(_base / "home")
+(_base / "akarid.service").write_text("")         # the Desktop role is here, as by default (tests without it set this away)
+os.environ["AKARI_AKARID_UNIT"] = str(_base / "akarid.service")
 os.environ["AKARI_LANG"] = "de"                 # the texts the tests read; English has tests of its own
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

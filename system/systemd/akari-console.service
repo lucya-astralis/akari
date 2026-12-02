@@ -1,0 +1,16 @@
+[Unit]
+Description=Akari OS: the console's text before signing in, where there is no akarid
+Documentation=https://lucya.systems
+# with akari-web, akarid writes it (the address, the QR code, the setup link)
+ConditionPathExists=!/usr/lib/systemd/system/akarid.service
+After=network-online.target systemd-logind.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I -c "import sys; sys.path.insert(0, '/usr/lib/akari'); from akari import console; console.main()"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

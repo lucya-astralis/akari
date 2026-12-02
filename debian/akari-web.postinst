@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	# Caddy reads Akari's Caddyfile (caddy.service.d/akari.conf) from now on;
+	# debhelper's snippet above has reloaded systemd
+	deb-systemd-invoke try-restart caddy.service || true
+	# akarid writes the console's text now (with the address and the QR code)
+	deb-systemd-invoke stop akari-console.service >/dev/null 2>&1 || true
+fi
+exit 0

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+if [ -d /run/systemd/system ]; then
+	deb-systemd-invoke try-restart caddy.service >/dev/null 2>&1 || true
+	if [ "$1" = remove ] || [ "$1" = purge ]; then
+		# no browser any more: the core says at the console how to go on (akari)
+		systemctl daemon-reload >/dev/null 2>&1 || true
+		deb-systemd-invoke start akari-console.service >/dev/null 2>&1 || true
+	fi
+fi
+exit 0

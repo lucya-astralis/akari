@@ -14,7 +14,11 @@ starts, and at boot it starts before akarid has an address to write: on a
 machine that waits for DHCP the code came only after the first logout. So
 when the text changes and nobody is signed in on tty1, akarid starts that
 console again; someone signed in there (a logind session on VT 1) is never
-interrupted."""
+interrupted.
+
+Without the Desktop role (akari-web) there is no browser to point to: the
+console then says to sign in here or over SSH and type akari, and the core's
+akari-console.service writes it instead of akarid (main())."""
 
 from __future__ import annotations
 
@@ -26,9 +30,15 @@ import sys
 import time
 from pathlib import Path
 
-from . import accounts, auth, config, motd
+from . import accounts, config, motd
 
 ISSUE = Path(os.environ.get("AKARI_ISSUE", "/run/issue.d/50-akari.issue"))
+AKARID = Path(os.environ.get("AKARI_AKARID_UNIT", "/usr/lib/systemd/system/akarid.service"))
+
+
+def web() -> bool:
+    """Whether the Desktop role is here: akari-web, with akarid and the interface in the browser."""
+    return AKARID.exists()
 
 
 def _ip(*args: str) -> str:
@@ -84,13 +94,19 @@ def _qr(text: str) -> str:
 
 def text(ip: str | None, waiting: bool = False) -> str:
     # agetty reads backslashes as escapes (\n is the hostname): none may come from us unescaped
-    if not ip:
+    if not web():
+        # no browser: the console and SSH are the way in, akari the manager
+        body = ["  " + motd.L("Hier anmelden und akari eingeben.", "Sign in here and type akari."),
+                f"  {motd.L('Oder per SSH', 'Or over SSH')}: ssh {ip}" if ip else "  " + motd.L("Noch keine Netzwerkadresse.", "No network address yet.")]
+        qr = ""
+    elif not ip:
         body = ["  " + (motd.L("Warte auf das Netzwerk …", "Waiting for the network …") if waiting else
                         motd.L("Noch keine Netzwerkadresse. Ist das Netzwerk verbunden?", "No network address yet. Is the network connected?"))]
         qr = ""
     else:
         url = f"https://{ip}/"
         if accounts.needs_setup():
+            from . import auth          # akarid's own token, in akarid's process (akari-web)
             link = f"{url}?token={auth.SETUP_TOKEN}"
             body = ["  " + motd.L("Einrichten im Browser:", "Set up in a browser:"), f"  {link}"]
             qr = _qr(link)
@@ -166,3 +182,8 @@ async def watch() -> None:
         except Exception as e:       # one bad round must not leave the console behind for good
             print(f"  Konsole: {e!r}", file=sys.stderr, flush=True)
         await asyncio.sleep(1 if early else 10)
+
+
+def main() -> None:
+    """akari-console.service: the console's text where akarid is not (no Desktop role)."""
+    asyncio.run(watch())

@@ -12,6 +12,11 @@ counts as there when its metapackage is, or when everything it brings is
 already installed by hand (Docker from before 0.23): adding it then only
 installs the metapackage, nothing else changes.
 
+The Desktop role is the interface in the browser itself (akari-desktop with
+akari-web): installed by default, and taken away like any other. What stays
+is the core and the akari command; taking it away marks the core and the
+server's tools as wanted first, so apt's autoremove leaves them.
+
 Roles that are planned but not built yet are listed with soon=True: the
 Server-Manager shows them, greyed, so the idea of the machine is visible."""
 
@@ -27,7 +32,15 @@ class RoleError(Exception):
     pass
 
 
+# what stays when the Desktop role goes: the core, the shell, the server's tools
+KEEP = ["akari", "akari-shell", "akari-server"]
+
 ROLES = [
+    {"id": "desktop", "name": "Desktop", "icon": "app-window", "meta": "akari-desktop",
+     "summary": "Die Oberfläche im Browser: Fenster, Apps und die ganze Verwaltung. Ohne sie verwaltet akari in der Konsole.",
+     "packages": ["akari-desktop", "akari-web"], "services": ["akarid.service", "caddy.service"],
+     "ports": ["443/tcp", "80/tcp"], "app": None,
+     "remove_note": "Die Oberfläche im Browser verschwindet, auch diese hier, sobald apt fertig ist. Danach: an der Konsole oder per SSH anmelden und akari eingeben. Konten und Dateien bleiben."},
     {"id": "container", "name": "Container-Host", "icon": "app-docker",
      "summary": "Docker und Compose: Dienste in Containern, neben dem Desktop.",
      "packages": ["docker.io", "docker-compose"], "services": ["docker.service", "containerd.service"],
@@ -61,7 +74,8 @@ def _role(rid: str) -> dict:
 
 
 def meta(rid: str) -> str:
-    return f"akari-role-{rid}"
+    r = BY_ID.get(rid) or {}
+    return r.get("meta") or f"akari-role-{rid}"
 
 
 def _installed(names: list[str]) -> dict[str, bool]:
@@ -109,7 +123,11 @@ def command(rid: str, action: str) -> list[str]:
     if action == "remove":
         # the metapackage and what it brought; also the role's packages by name, should they have been
         # installed by hand before there were roles. Data and configuration stay (remove, not purge).
-        return ["apt-get", "-y", "remove", "--autoremove", meta(rid), *r["packages"]]
+        names = list(dict.fromkeys([meta(rid), *r["packages"]]))
+        if rid == "desktop":
+            # the core must not go with it: autoremove would take what came in through akari-desktop
+            return ["sh", "-c", 'apt-mark manual "$@" >/dev/null 2>&1; exec apt-get -y remove --autoremove ' + " ".join(names), "akari-role", *KEEP]
+        return ["apt-get", "-y", "remove", "--autoremove", *names]
     raise RoleError("Unbekannte Aktion.")
 
 
