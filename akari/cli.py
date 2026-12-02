@@ -501,6 +501,39 @@ def plancmd(args) -> int:
     return 0 if not failed else 1
 
 
+def stackcmd(args) -> int:
+    """Several machines from one file: each gets its plan over SSH and applies it there (stack.py)."""
+    from . import plan, stack
+    try:
+        st = stack.read(args.file)
+        names = stack.machines(st, [n.strip() for n in args.only.split(",")] if args.only else None)
+        plans = {n: stack.machine_plan(st, n) for n in names}
+    except (stack.StackError, plan.PlanError) as e:
+        return fail(e)
+    if args.action == "show":
+        for n in names:
+            m = st["machines"][n]
+            print(f"{motd.KEY}── {n}{motd.RESET} {motd.DIM}{m['host']}{motd.RESET}")
+            print(plan.write(plans[n]))
+        return 0
+    results = []
+    for n in names:
+        m = st["machines"][n]
+        print(f"\n{motd.KEY}── {n}{motd.RESET} {motd.DIM}{m['host']}{motd.RESET}", flush=True)
+        try:
+            path = stack.send(m, plan.write(plans[n]))
+        except stack.StackError as e:
+            print(f"  {_t(str(e))}", file=sys.stderr)
+            results.append((n, None))
+            continue
+        results.append((n, stack.run(m, args.action, path, args.yes)))
+    print()
+    word = {None: L("nicht erreicht", "not reached"), 0: L("in Ordnung", "fine")}
+    table([[n, st["machines"][n]["host"], word.get(code, L("mit Fehlern", "with errors"))] for n, code in results],
+          [L("Rechner", "Machine"), "Host", L("Ergebnis", "Result")])
+    return 0 if all(code == 0 for _, code in results) else 1
+
+
 def keep_or_revert(netcfg, cmd: str = "network") -> int:
     """Ask, here, whether the change stays; no answer in time (or the connection gone) and the timer takes it back."""
     import select
@@ -579,6 +612,11 @@ def register(sub) -> dict:
     n.add_argument("--address", help="192.168.1.10/24")
     n.add_argument("--gateway", help="192.168.1.1")
     n.add_argument("--dns", help="1.1.1.1,9.9.9.9")
+    k = sub.add_parser("stack", help=L("mehrere Rechner aus einer Datei: show, diff, apply STACK.toml", "several machines from one file: show, diff, apply STACK.toml"))
+    k.add_argument("action", choices=["show", "diff", "apply"])
+    k.add_argument("file")
+    k.add_argument("--only", help=L("nur diese Rechner, mit Komma", "only these machines, with commas"))
+    k.add_argument("-y", "--yes", action="store_true")
     b = sub.add_parser("plan", help=L("der Bauplan des Rechners: show, diff DATEI, apply DATEI", "the machine's plan: show, diff FILE, apply FILE"))
     b.add_argument("action", choices=["show", "diff", "apply"], nargs="?", default="show")
     b.add_argument("file", nargs="?", help=L("eine .toml-Datei, - für stdin", "a .toml file, - for stdin"))
@@ -592,4 +630,4 @@ def register(sub) -> dict:
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
     return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
-            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "reboot": power, "poweroff": power}
+            "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "reboot": power, "poweroff": power}

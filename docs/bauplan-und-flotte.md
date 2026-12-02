@@ -113,6 +113,17 @@ Konto `akari-fleet` (nur `sudo akari …`, per `sudoers` beschränkt).
 ausrollen, die einander nicht direkt sehen (anderes Netz). Das ist ein Transport
 mehr, kein anderes Modell.
 
+## Stand
+
+- **Schritt 1, Bauplan: gebaut.** `akari plan`, `plan diff`, `plan apply`, die Seite unter Einstellungen → System.
+  Der Bauplan wird bei jedem Aufruf frisch aus dem Rechner gelesen; eine Datei `machine.toml` hält Akari nicht mit.
+- **Schritt 2, Stack: gebaut.** `akari stack show|diff|apply STACK.toml [--only NAME]`. Pro Rechner: `host` (oder `local`),
+  `user`, `port`, `ssh_options`, `roles` als Kurzform, `plan` als Datei daneben, und jeder Bauplan-Abschnitt.
+  Zusammengeführt: `[common]`, dann die Plan-Datei, dann der Eintrag; Konten und Freigaben nach Namen, Rollen addiert.
+  Übertragen wird der fertige Bauplan in eine Datei auf dem Rechner, angewendet mit `ssh -t … sudo akari plan apply`,
+  damit sudo, Passwörter neuer Konten und das Behalten dort fragen können. Ein Rechner, der nicht erreichbar ist,
+  hält die anderen nicht auf.
+
 ## Reihenfolge
 
 1. **Bauplan lokal:** `akari plan`, `diff`, `apply`, dazu die Seite in den
