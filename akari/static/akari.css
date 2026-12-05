@@ -327,8 +327,51 @@ button{ font:inherit; color:inherit }
 .door pre{ margin:0; padding:var(--s-3) var(--s-4); border-radius:var(--r-control); background:var(--surface-2); font:400 var(--fs-200)/var(--lh-200) var(--mono) }
 
 /* ---------- terminal ---------- */
-.win__body--term{ padding:var(--s-2) 0 0 var(--s-3) }
-.term{ height:100% }
+.win__body--term{ padding:0 }
+.term{ height:100%; display:flex; flex-direction:column; min-height:0 }
+/* tabs: shown once there are two */
+.term__bar{ display:flex; align-items:center; gap:var(--s-1); padding:var(--s-1) var(--s-2); border-bottom:var(--hair) solid var(--stroke-2); background:var(--surface-2) }
+.term__bar[hidden]{ display:none }
+.term__tabs{ display:flex; gap:2px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none }
+.term__tab{ position:relative; display:flex; align-items:center; gap:var(--s-2); flex:0 1 200px; min-width:90px; height:28px; padding:0 var(--s-1) 0 var(--s-3);
+  border-radius:var(--r-control); color:var(--text-dim); font-size:var(--fs-200); cursor:default; user-select:none; transition:background var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.term__tab:hover{ background:var(--surface-3) }
+.term__tab.is-active{ background:var(--surface); color:var(--text); box-shadow:0 0 0 var(--hair) var(--stroke-2) }
+.term__tab-name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.term__tab-dot{ width:6px; height:6px; flex:none; border-radius:50%; background:transparent; margin-left:calc(-1 * var(--s-1)) }
+.term__tab.is-busy .term__tab-dot{ background:var(--text-ghost) }
+.term__tab.is-bell .term__tab-dot{ background:var(--acc) }
+.term__tab-x, .term__add, .term__find-btn{ display:grid; place-items:center; flex:none; border:0; padding:0; background:none; color:inherit; border-radius:var(--r-control); cursor:pointer }
+.term__tab-x{ width:20px; height:20px; opacity:0; transition:opacity var(--dur-1) var(--ease) }
+.term__tab:hover .term__tab-x, .term__tab.is-active .term__tab-x, .term__tab-x:focus-visible{ opacity:.7 }
+.term__tab-x:hover{ opacity:1; background:var(--surface-3) }
+.term__tab-x .f-ico{ width:12px; height:12px }
+.term__add{ width:28px; height:28px; color:var(--text-dim) }
+.term__add:hover, .term__find-btn:hover{ background:var(--surface-3); color:var(--text) }
+.term__add .f-ico{ width:16px; height:16px }
+/* search */
+.term__find{ display:flex; align-items:center; gap:2px; padding:var(--s-1) var(--s-2); border-bottom:var(--hair) solid var(--stroke-2); background:var(--surface-2) }
+.term__find[hidden]{ display:none }
+.term__find-q{ flex:1; min-width:0; max-width:320px; height:28px; padding:0 var(--s-3); margin-right:var(--s-1); border:var(--hair) solid var(--stroke-2); border-radius:var(--r-control);
+  background:var(--surface); color:var(--text); font:inherit; font-size:var(--fs-200); outline:none }
+.term__find-q:focus{ border-color:var(--acc); box-shadow:0 0 0 3px var(--acc-soft) }
+.term__find.is-none .term__find-q{ border-color:var(--err, #d6454f) }
+.term__find-btn{ width:28px; height:28px; color:var(--text-dim); font:600 var(--fs-200)/1 var(--mono) }
+.term__find-btn[aria-pressed="true"]{ background:var(--acc-soft); color:var(--acc) }
+.term__find-btn .f-ico{ width:14px; height:14px }
+.term__find-btn--up .f-ico{ transform:rotate(180deg) }
+/* panes: side by side, or one above the other */
+.term__stage{ flex:1; min-height:0; position:relative }
+.term__panes{ position:absolute; inset:0; display:flex }
+.term__panes[hidden]{ display:none }
+.term__panes--col{ flex-direction:column }
+.term__pane{ flex:1 1 0; min-width:0; min-height:0; position:relative; padding:var(--s-2) 0 0 var(--s-3) }
+.term__pane + .term__pane{ border-left:var(--hair) solid var(--stroke-2) }
+.term__panes--col .term__pane + .term__pane{ border-left:0; border-top:var(--hair) solid var(--stroke-2) }
+.term__pane::after{ content:""; position:absolute; inset:0; pointer-events:none; border-radius:2px; transition:box-shadow var(--dur-1) var(--ease) }
+.term__pane.is-active::after{ box-shadow:inset 0 2px 0 var(--acc-line) }
+.term__pane.is-drop::after{ box-shadow:inset 0 0 0 2px var(--acc); background:var(--acc-soft) }
+.term__host{ height:100% }
 .term .xterm{ height:100% }
 .term .xterm-viewport{ background:transparent !important; scrollbar-width:thin; scrollbar-color:var(--stroke-1) transparent }
 

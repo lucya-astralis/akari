@@ -4,7 +4,10 @@ it belong to the signed-in user.
 
 Frames: the browser sends keystrokes as binary frames and a resize as a text
 frame {"t": "r", "c": cols, "r": rows}; the server sends the terminal's
-output as binary frames. When the socket closes the shell's whole process
+output as binary frames. {"t": "info"} asks where the shell is and whether
+something runs in it; the answer is a text frame {"t": "info", "cwd", "busy",
+"cmd"} (a new tab opens there, closing asks first). ?cwd= starts the shell in
+a folder (home-relative, or absolute), if the account may enter it. When the socket closes the shell's whole process
 group gets SIGHUP, as when a real terminal window closes."""
 
 from __future__ import annotations
@@ -38,6 +41,40 @@ def hangup_all() -> None:
 def _winsize(fd: int, cols: int, rows: int) -> None:
     cols, rows = max(2, min(cols, 1000)), max(2, min(rows, 500))
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+
+def start_dir(cwd: str) -> str:
+    """Where a new shell starts: the folder asked for (home-relative or absolute) if it is
+    one the account may enter, else the home."""
+    if cwd:
+        p = os.path.normpath(cwd if cwd.startswith("/") else os.path.join(str(config.HOME), cwd))
+        if os.path.isdir(p) and os.access(p, os.X_OK):
+            return p
+    return str(config.HOME)
+
+
+def shown(path: str) -> str:
+    """A folder as the browser calls it (as Dateien does): relative in the home, else absolute."""
+    home = os.path.normpath(str(config.HOME))
+    if path == home:
+        return ""
+    if path.startswith(home + "/"):
+        return path[len(home) + 1:]
+    return path
+
+
+def info(pid: int, fd: int) -> dict:
+    """Where the shell is, and what runs in front of it (if anything)."""
+    out = {"t": "info", "cwd": "", "busy": False, "cmd": ""}
+    with contextlib.suppress(OSError):
+        out["cwd"] = shown(os.readlink(f"/proc/{pid}/cwd"))
+    with contextlib.suppress(OSError):
+        fg = os.tcgetpgrp(fd)
+        if fg != pid:
+            out["busy"] = True
+            with contextlib.suppress(OSError):
+                out["cmd"] = open(f"/proc/{fg}/comm", encoding="utf-8").read().strip()
+    return out
 
 
 def _write_all(fd: int, data: bytes) -> None:
@@ -104,12 +141,13 @@ async def term(ws: WebSocket) -> None:
         import shlex
         argv = [config.SHELL, "-lc", shlex.join(entry["cmd"])]
 
+    where = start_dir(ws.query_params.get("cwd") or "")
     pid, fd = pty.fork()
     if pid == 0:  # the child: become the shell (pty.fork made it a session leader)
         try:
-            os.chdir(config.HOME)
+            os.chdir(where)
             env = {
-                "HOME": str(config.HOME), "USER": config.NAME, "LOGNAME": config.NAME,
+                "HOME": str(config.HOME), "USER": config.NAME, "LOGNAME": config.NAME, "PWD": where,
                 "SHELL": config.SHELL, "TERM": "xterm-256color", "COLORTERM": "truecolor",
                 "TERM_PROGRAM": "Akari Terminal", "TERM_PROGRAM_VERSION": config.VERSION,
                 "LANG": os.environ.get("LANG", "C.UTF-8"), "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -160,6 +198,8 @@ async def term(ws: WebSocket) -> None:
                     ctl = json.loads(msg["text"])
                     if ctl.get("t") == "r":
                         _winsize(fd, int(ctl["c"]), int(ctl["r"]))
+                    elif ctl.get("t") == "info":
+                        await ws.send_text(json.dumps(info(pid, fd)))
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
