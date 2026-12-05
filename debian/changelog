@@ -1,3 +1,20 @@
+akari (1.2.3) trixie; urgency=medium
+
+  * Widgets: every widget comes in small, medium and large, each laid out on
+    its own. Small shows the one figure that matters, medium that figure with
+    its detail beside it, large all of it: a clock face, the CPU curve with
+    memory, network, swap and load, a calendar with today and the weeks, the
+    network drives and shares with how full each is, the server's state at a
+    glance with its load curve, lists with a dot for each entry.
+  * Roles bring their widgets (roles.py "widgets"): Containers with the
+    Container host, and a new Shares widget with the File server, showing who
+    is connected and how full the shares are (/api/shares/live). The gallery
+    groups them under "From roles" and adds a missing role with one button.
+  * Terminal: tabs, split panes, search, font size, clickable links, and
+    files dropped in as their paths; a new tab opens in the current folder.
+
+ -- Akari OS <packages@lucya.systems>  Sat, 05 Dec 2026 23:53:29 +0900
+
 akari (1.2.2) trixie; urgency=medium
 
   * Each package has a version of its own (debian/versions) and goes up only
