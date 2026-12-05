@@ -1,3 +1,26 @@
+akari (1.2.0) trixie; urgency=medium
+
+  * Network drives: SMB, NFS and iSCSI mounted here, from Einstellungen →
+    Netzlaufwerke or akari drive. Asking a server what it offers (shares,
+    exports, targets), one systemd mount unit per drive (_netdev, nofail,
+    remote-fs.target), so drives come back after every boot. A drive is kept
+    only when it mounts; otherwise the message says why.
+  * Passwords for SMB and CHAP in /etc/akari/drives/<name>.cred (root only);
+    the list in /etc/akari/drives.json without them. iSCSI over open-iscsi,
+    an empty disk formatted with ext4 only when asked and only when wipefs
+    finds nothing. A folder with files in it is never covered.
+  * Network drives are part of every machine: cifs-utils, nfs-common,
+    open-iscsi and smbclient come with akari-server. rpcbind, which
+    nfs-common brings, listens on the loopback only.
+  * The settings are grouped as on a Mac: the account on top, then
+    Persönlich, Netzwerk & Freigaben, System and Verbunden. System is now
+    Allgemein, SSH is Fernzugriff (SSH).
+  * Netzlaufwerke and Dateifreigabe are pages of the settings instead of
+    windows of their own. Without the File server role, Dateifreigabe is one
+    switch that adds it.
+
+ -- Akari OS <packages@lucya.systems>  Sat, 05 Dec 2026 22:00:00 +0900
+
 akari (1.1.0) trixie; urgency=medium
 
   * Akari OS is your server, managed in the browser, and a PC if wanted. The
