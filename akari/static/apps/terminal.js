@@ -54,6 +54,12 @@
       const enc = new TextEncoder();
       let ended = false;
       ws.onmessage = e => term.write(new Uint8Array(e.data));
+      // args.cwd: opened from Dateien ("Im Terminal öffnen"); a home path is relative, a drive's absolute
+      if (args.cwd !== undefined && !args.run) {
+        const quote = s => `'${String(s).replace(/'/g, "'\\''")}'`;
+        const to = args.cwd.startsWith('/') ? quote(args.cwd) : args.cwd ? `~/${quote(args.cwd)}` : '~';
+        ws.addEventListener('open', () => setTimeout(() => ws.send(enc.encode(` cd -- ${to} && clear\r`)), 250), { once: true });
+      }
       ws.onclose = () => {
         ended = true;
         term.write('\r\n\x1b[2m[Sitzung beendet. Fenster schließt …]\x1b[0m\r\n');

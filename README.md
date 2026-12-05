@@ -182,6 +182,36 @@ Seiten, die den Rechner ändern, sehen nur Konten, die verwalten.
 
 Eine geplante Rolle bekommt ihre Seite oder App, wenn sie gebaut ist.
 
+## Dateien
+
+Die App Dateien zeigt das Home, die Netzlaufwerke und die Freigaben dieses
+Rechners, jeweils mit den Rechten des angemeldeten Kontos (der Agent läuft
+als dieses Konto; ein Pfad muss außerdem in einem dieser Orte liegen, auch
+über Links).
+
+- Seitenleiste mit Favoriten (Home, Schreibtisch, Dokumente …), Netzwerk
+  (Laufwerke, getrennte ausgegraut, und Freigaben) und Papierkorb.
+- Liste mit sortierbaren Spalten oder Symbole mit Vorschaubildern;
+  Vorschau rechts (Bilder, Video, Audio, Text), Leertaste für eine große
+  Vorschau, auch PDF.
+- Mehrfachauswahl (Klick, ⌘/Strg, Umschalt, ⌘A), Umbenennen direkt im
+  Namen (F2), Duplizieren, Komprimieren zu ZIP, Entpacken von zip und tar
+  (nichts landet außerhalb des neuen Ordners), mehrere Einträge oder Ordner
+  als ZIP laden.
+- Ziehen auf Ordner, Orte oder den Pfad verschiebt, mit Strg/Alt oder auf
+  ein anderes Laufwerk wird kopiert. Dateien und ganze Ordner vom Computer
+  hineinziehen lädt sie hoch, mit Fortschritt.
+- Suchen: Tippen filtert den Ordner, Enter sucht in allen Unterordnern.
+- Papierkorb nach freedesktop (`~/.local/share/Trash`, mit `.trashinfo`),
+  Wiederherstellen an den alten Ort. Auf Netzlaufwerken und Freigaben gibt
+  es keinen Papierkorb: dort wird nach Rückfrage endgültig gelöscht.
+- Informationen (⌘I): Größe eines Ordners, Besitzer, Rechte, Typ.
+  *Im Terminal öffnen* startet ein Terminal in dem Ordner.
+
+Vorschauen liefert `/api/fs/view` nur für Bilder, Video, Audio und PDF, mit
+festem Typ, nosniff und Sandbox; HTML aus einem Home läuft nie auf diesem
+Origin.
+
 ## Netzlaufwerke
 
 Akari hängt von Haus aus Speicher anderer Rechner ein (die Werkzeuge kommen mit `akari-server`): Freigaben
