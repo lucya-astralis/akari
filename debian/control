@@ -114,6 +114,20 @@ Description: Akari OS server role: Dateiserver (Samba)
  the machine in its network. Taking the role away keeps the folders and
  /etc/samba.
 
+Package: akari-role-drives
+Architecture: all
+Depends: ${misc:Depends},
+         cifs-utils,
+         nfs-common,
+         open-iscsi,
+         smbclient
+Description: Akari OS server role: Netzlaufwerke (SMB, NFS, iSCSI)
+ A server role, added and taken away in Akari's Server-Manager: the tools to
+ mount other machines' storage here, SMB shares (cifs-utils, smbclient to see
+ what a server offers), NFS exports (nfs-common) and iSCSI disks
+ (open-iscsi), managed in Akari's Netzlaufwerke app. Taking the role away
+ keeps /etc/akari/drives.json.
+
 Package: akari-server
 Architecture: all
 Depends: ${misc:Depends},

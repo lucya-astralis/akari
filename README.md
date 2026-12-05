@@ -31,7 +31,7 @@ braucht es nicht.
 | `akari-shell` | zsh mit oh-my-zsh, powerlevel10k und fastfetch; Microsoft Edit (`msedit`) als Editor | immer |
 | `akari-web` | akarid, die Anmeldung, die Sitzungen, die Oberfläche, Caddy | Rolle *Desktop* |
 | `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
-| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba) | wählbar |
+| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba), `drives` (Netzlaufwerke: SMB, NFS, iSCSI) | wählbar |
 
 ## akari in der Konsole
 
@@ -43,6 +43,7 @@ akari service list [--failed] | status | start | stop | restart | enable | disab
 akari update [status] | check | install | auto on|off
 akari host [name NEU] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
 akari share list | set NAME [--users a,b] [--read-only on] [--guest on] | remove NAME
+akari drive list | set NAME --type smb|nfs|iscsi --server S --remote R [--user U] | on|off|remove NAME | scan TYP --server S
 akari network [set PORT --dhcp | --address A/24 --gateway G] [--dns D] · keep · revert
 akari firewall [on|off] · allow PORT [--from lan] · deny PORT · keep · revert
 akari plan [show] | diff DATEI | apply DATEI      der Bauplan des Rechners (docs/bauplan-und-flotte.md)
@@ -147,6 +148,28 @@ hinein. Jeder Desktop hat eigene laufende Apps, ein eigenes Firefox-Profil und
 ein eigenes Aussehen (`~/.config/akari/desktops/<id>/`). Oben rechts steht der
 Name; ein Klick darauf wechselt, die Apps laufen weiter. **Desktop beenden**
 beendet nur seine Apps.
+
+## Netzlaufwerke
+
+Mit der Rolle *Netzlaufwerke* hängt Akari Speicher anderer Rechner ein: Freigaben
+von Windows, Samba und NAS (SMB), NFS-Exporte und iSCSI-Platten. In der App
+**Netzlaufwerke** (oder `akari drive`) trägt man den Server ein, **Suchen** fragt
+ihn, was er anbietet, und ein Klick wählt es aus. Jedes Laufwerk wird zu einer
+systemd-Mount-Unit in `/etc/systemd/system` (`_netdev`, `nofail`, nach
+`remote-fs.target`): es kommt nach jedem Start wieder, und ein fehlender Server
+hält den Start nicht auf. Gespeichert wird nur, was sich auch einhängen lässt;
+sonst steht in der Meldung, warum nicht (falsches Passwort, Freigabe fehlt, Server
+nicht erreichbar).
+
+- Die Liste liegt in `/etc/akari/drives.json` (ohne Passwörter), die Passwörter für
+  SMB und CHAP in `/etc/akari/drives/<Name>.cred` (nur root, 0600).
+- SMB: die Dateien gehören einem Konto hier (oder root); *Alle Konten dürfen* gibt
+  sie der Gruppe `akari-drives`, in der jedes Konto ist. NFS behält die Rechte des
+  Servers.
+- iSCSI: Akari meldet sich mit open-iscsi an (auf Wunsch mit CHAP) und hängt das
+  Dateisystem der LUN ein. Eine leere Platte formatiert es mit ext4, nur wenn man
+  es ankreuzt und nur, wenn wirklich nichts darauf ist (`wipefs`).
+- Ein Ordner, in dem schon Dateien liegen, wird nicht verdeckt.
 
 ## SSH
 

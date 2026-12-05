@@ -1812,3 +1812,13 @@ button.w-mon__item{ cursor:pointer }
 .rm__head--switch{ display:flex; align-items:flex-start; justify-content:space-between; gap:var(--s-5); flex-wrap:wrap }
 .fl__code{ font-size:13px; letter-spacing:.08em }
 .sh__where{ font:400 var(--fs-chrome-sm)/1.4 var(--mono) }
+/* Netzlaufwerke (apps/drives.js): the Freigaben rows, with how full a drive is */
+.nd__use{ display:grid; grid-template-columns:minmax(80px, 180px) auto; align-items:center; gap:var(--s-3); margin-top:var(--s-2) }
+.nd__err{ color:var(--err); font-size:var(--fs-text-sm) }
+.nd__pair{ display:grid; grid-template-columns:1fr 1fr; gap:var(--s-4) }
+.nd__scan{ display:flex; gap:var(--s-2) } .nd__scan .f-input{ flex:1; min-width:0 }
+.nd__found{ display:flex; flex-wrap:wrap; gap:var(--s-2); margin-top:var(--s-2) }
+.nd__found .f-chip{ cursor:pointer; font-family:var(--mono); font-size:12px }
+.nd__more summary{ cursor:pointer; color:var(--text-dim); font-size:var(--fs-text-sm); padding-block:var(--s-2) }
+.nd .rm__acts{ flex-wrap:wrap; justify-content:flex-end }
+@media (max-width: 640px){ .nd__pair{ grid-template-columns:1fr } }

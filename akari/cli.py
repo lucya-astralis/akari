@@ -211,6 +211,100 @@ def share(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- network drives (SMB, NFS, iSCSI)
+
+def _size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000
+    return str(n)
+
+
+def _secret_in(prompt: str) -> str:
+    """A password: asked at a terminal, or the first line of stdin (echo … | sudo akari drive set …)."""
+    if sys.stdin.isatty():
+        return getpass.getpass(prompt)
+    return sys.stdin.readline().rstrip("\n")
+
+
+def drive(args) -> int:
+    from . import drives
+    if args.action == "list":
+        st = drives.state()
+        if not st["drives"]:
+            print(L("Noch keine Netzlaufwerke.", "No network drives yet."))
+        word = {"on": L("verbunden", "connected"), "off": L("getrennt", "disconnected"), "failed": L("Fehler", "failed"), "activating": L("verbindet …", "connecting …")}
+        table([[d["name"], d["kind"].upper(), d["address"], d["path"], word.get(d["state"], d["state"]) + (f" · {_size(d['usage']['used'])} / {_size(d['usage']['size'])}" if d.get("usage") else "")]
+               for d in st["drives"]], [L("Laufwerk", "Drive"), L("Art", "Kind"), L("Auf dem Server", "On the server"), L("Ordner", "Folder"), L("Zustand", "State")])
+        for d in st["drives"]:
+            if d.get("error"):
+                print(f"{d['name']}: {d['error']}")
+        missing = [k.upper() for k in drives.KINDS if not st["tools"][k]]
+        if missing:
+            print(L(f"Ohne Werkzeuge für {', '.join(missing)}: sudo akari role add drives", f"No tools for {', '.join(missing)}: sudo akari role add drives"))
+        print(f"{motd.DIM}{st['store']}{motd.RESET}")
+        return 0
+    if args.action == "scan":
+        if not args.name or not args.server:
+            print(L("akari drive scan smb|nfs|iscsi --server SERVER [--user U]", "akari drive scan smb|nfs|iscsi --server SERVER [--user U]"), file=sys.stderr)
+            return 2
+        pw = _secret_in(L("Passwort: ", "Password: ")) if args.user else ""
+        try:
+            found = drives.scan(args.name, args.server, args.user or "", pw, args.domain or "")
+        except drives.DriveError as e:
+            return fail(e)
+        table([[f["remote"], f["note"]] for f in found], [L("Gefunden", "Found"), ""])
+        return 0
+    if not args.name:
+        print(L("Welches Laufwerk? akari drive", "Which drive? akari drive") + f" {args.action} NAME", file=sys.stderr)
+        return 2
+    if not need_root():
+        return 1
+    try:
+        if args.action == "remove":
+            if not ask(L(f"Netzlaufwerk {args.name} trennen und vergessen? Was auf dem Server liegt, bleibt dort.",
+                         f"Disconnect and forget the network drive {args.name}? What is on the server stays there."), args.yes):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+            drives.remove(args.name)
+            print(L(f"{args.name} ist getrennt und vergessen.", f"{args.name} is disconnected and forgotten."))
+            return 0
+        if args.action in ("on", "off"):
+            d = drives.switch(args.name, args.action == "on")
+            print(L(f"{d['name']} ist verbunden: {d['path']}", f"{d['name']} is connected: {d['path']}") if d["on"]
+                  else L(f"{d['name']} ist getrennt.", f"{d['name']} is disconnected."))
+            return 0
+        old = next((x for x in drives.load() if x["name"] == args.name), None)
+        new = {**(old or {"name": args.name}), "name": args.name}
+        for key in ("kind", "server", "remote", "path", "user", "domain", "version", "owner", "options"):
+            v = getattr(args, key, None)
+            if v is not None:
+                new[key] = v
+        for key in ("lun", "part"):
+            if getattr(args, key) is not None:
+                new[key] = getattr(args, key)
+        for key in ("shared", "read_only"):
+            if getattr(args, key) is not None:
+                new[key] = getattr(args, key) == "on"
+        if not old and not (new.get("server") and new.get("remote")):
+            return fail(L("Ein neues Laufwerk braucht --server und --remote (Freigabe, Export oder IQN).",
+                          "A new drive needs --server and --remote (share, export or IQN)."))
+        pw = None
+        if args.password or (not old and new.get("user")):
+            pw = _secret_in(L(f"Passwort für {new.get('user')} auf {new.get('server')}: ", f"Password for {new.get('user')} on {new.get('server')}: "))
+        if args.format and not ask(L("Das iSCSI-Laufwerk mit ext4 formatieren? Akari tut es nur, wenn nichts darauf ist.",
+                                     "Format the iSCSI drive with ext4? Akari only does it when there is nothing on it."), args.yes):
+            print(L("Nichts geändert.", "Nothing changed."))
+            return 1
+        d = drives.save(new, old["name"] if old else None, pw, args.format)
+        print(L(f"{d['name']} ist eingehängt: {drives.what(d)} → {d['path']}", f"{d['name']} is mounted: {drives.what(d)} → {d['path']}") if d["on"]
+              else L(f"{d['name']} gespeichert, getrennt.", f"{d['name']} saved, disconnected."))
+    except drives.DriveError as e:
+        return fail(e)
+    return 0
+
+
 # ---------------------------------------------------------------- services
 
 def service(args) -> int:
@@ -662,6 +756,25 @@ def register(sub) -> dict:
     f.add_argument("--guest", choices=["on", "off"])
     f.add_argument("--comment")
     f.add_argument("-y", "--yes", action="store_true")
+    dr = sub.add_parser("drive", help=L("Netzlaufwerke (SMB, NFS, iSCSI): list, set, on, off, remove, scan", "network drives (SMB, NFS, iSCSI): list, set, on, off, remove, scan"))
+    dr.add_argument("action", choices=["list", "set", "on", "off", "remove", "scan"], nargs="?", default="list")
+    dr.add_argument("name", nargs="?", help=L("das Laufwerk; bei scan: smb, nfs oder iscsi", "the drive; for scan: smb, nfs or iscsi"))
+    dr.add_argument("--type", dest="kind", choices=["smb", "nfs", "iscsi"])
+    dr.add_argument("--server", help="nas.local, 192.168.1.20, iSCSI: nas.local:3260")
+    dr.add_argument("--remote", help=L("Freigabe (Fotos), Export (/srv/nfs/fotos) oder IQN", "share (Photos), export (/srv/nfs/photos) or IQN"))
+    dr.add_argument("--path", help="/mnt/NAME")
+    dr.add_argument("--user", help=L("Konto auf dem Server (SMB) oder CHAP (iSCSI); leer: Gast", "account on the server (SMB) or CHAP (iSCSI); empty: guest"))
+    dr.add_argument("--password", action="store_true", help=L("nach einem neuen Passwort fragen", "ask for a new password"))
+    dr.add_argument("--domain")
+    dr.add_argument("--version", help="SMB: 3.1.1, 3.0, 2.1, 2.0, 1.0 · NFS: 4.2, 4.1, 4, 3")
+    dr.add_argument("--owner", help=L("SMB: wem die Dateien hier gehören", "SMB: whose the files are here"))
+    dr.add_argument("--shared", choices=["on", "off"], help=L("alle Konten dürfen", "every account may"))
+    dr.add_argument("--read-only", choices=["on", "off"])
+    dr.add_argument("--lun", type=int)
+    dr.add_argument("--part", type=int, help=L("iSCSI: Partition, 0 die ganze Platte", "iSCSI: partition, 0 the whole disk"))
+    dr.add_argument("--options", help="noatime,soft")
+    dr.add_argument("--format", action="store_true", help=L("iSCSI: ein leeres Laufwerk mit ext4 formatieren", "iSCSI: format an empty drive with ext4"))
+    dr.add_argument("-y", "--yes", action="store_true")
     s = sub.add_parser("service", help=L("Dienste: list, status, start, stop, restart, enable, disable, log", "services: list, status, start, stop, restart, enable, disable, log"))
     s.add_argument("action", choices=["list", "status", "start", "stop", "restart", "enable", "disable", "log"], nargs="?", default="list")
     s.add_argument("name", nargs="?")
@@ -709,5 +822,5 @@ def register(sub) -> dict:
     for c in ("reboot", "poweroff"):
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
-    return {"user": user, "share": share, "service": service, "update": update, "host": hostcmd, "time": timecmd,
+    return {"user": user, "share": share, "drive": drive, "service": service, "update": update, "host": hostcmd, "time": timecmd,
             "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "fleet": fleetcmd, "reboot": power, "poweroff": power}

@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, drives, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -326,6 +326,85 @@ async def delete_share(name: str, request: Request) -> dict:
     try:
         await asyncio.to_thread(shares.remove, name)
     except shares.ShareError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+# ---------- network drives (SMB, NFS, iSCSI: drives.py) ----------
+
+class DriveIn(BaseModel):
+    name: str
+    kind: str = "smb"
+    server: str = ""
+    remote: str = ""
+    path: str = ""
+    user: str = ""
+    domain: str = ""
+    version: str = ""
+    owner: str = ""
+    shared: bool = True
+    read_only: bool = False
+    on: bool = True
+    lun: int = 0
+    part: int = 0
+    options: str = ""
+    password: str | None = None     # None: keep the one it has
+    format: bool = False            # iSCSI: an empty disk gets ext4
+    old_name: str | None = None
+
+
+class DriveScanIn(BaseModel):
+    kind: str
+    server: str
+    user: str = ""
+    password: str = ""
+    domain: str = ""
+
+
+class DriveSwitchIn(BaseModel):
+    on: bool
+
+
+@app.get("/api/drives")
+async def get_drives(request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(drives.state)
+
+
+@app.put("/api/drives")
+async def put_drive(body: DriveIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(drives.save, body.model_dump(exclude={"old_name", "password", "format"}),
+                                       body.old_name, body.password, body.format)
+    except drives.DriveError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/drives/scan")
+async def scan_drives(body: DriveScanIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return {"found": await asyncio.to_thread(drives.scan, body.kind, body.server, body.user, body.password, body.domain)}
+    except drives.DriveError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/drives/{name}/switch")
+async def switch_drive(name: str, body: DriveSwitchIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(drives.switch, name, body.on)
+    except drives.DriveError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/drives/{name}")
+async def delete_drive(name: str, request: Request) -> dict:
+    _admin(request)
+    try:
+        await asyncio.to_thread(drives.remove, name)
+    except drives.DriveError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
 
