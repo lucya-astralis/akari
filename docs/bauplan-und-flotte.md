@@ -65,7 +65,7 @@ Regeln:
 - **Ohne Geheimnisse:** Passwörter stehen nie in der Datei. Neue Konten bekommen
   eins beim Anwenden (abgefragt, oder `--password-stdin`), oder nur SSH-Schlüssel.
 
-In der Oberfläche: **Einstellungen → System → Bauplan** zeigt die Datei, lädt sie
+In der Oberfläche: **Einstellungen → Allgemein → Bauplan** zeigt die Datei, lädt sie
 herunter und nimmt eine hoch; der Unterschied steht vor dem Anwenden da.
 
 ## 2. Der Stack: mehrere Rechner aus einer Datei
@@ -115,7 +115,7 @@ mehr, kein anderes Modell.
 
 ## Stand
 
-- **Schritt 1, Bauplan: gebaut.** `akari plan`, `plan diff`, `plan apply`, die Seite unter Einstellungen → System.
+- **Schritt 1, Bauplan: gebaut.** `akari plan`, `plan diff`, `plan apply`, die Seite unter Einstellungen → Allgemein.
   Der Bauplan wird bei jedem Aufruf frisch aus dem Rechner gelesen; eine Datei `machine.toml` hält Akari nicht mit.
 - **Schritt 2, Stack: gebaut.** `akari stack show|diff|apply STACK.toml [--only NAME]`. Pro Rechner: `host` (oder `local`),
   `user`, `port`, `ssh_options`, `roles` als Kurzform, `plan` als Datei daneben, und jeder Bauplan-Abschnitt.

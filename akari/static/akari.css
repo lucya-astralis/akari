@@ -181,6 +181,14 @@ button{ font:inherit; color:inherit }
 .set__main{ min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--s-6) var(--s-7) var(--s-8) }
 .page{ display:grid; gap:var(--s-3); max-width:640px; margin:0 auto; animation:page-in var(--dur-3) var(--ease-out) backwards }
 @keyframes page-in{ from{ opacity:0; transform:translateY(8px) } }
+.page--wide{ max-width:780px }
+/* the sidebar's groups: a quiet heading over each, the first one close to the account card */
+.set__side .f-nav__group{ padding:var(--s-5) var(--s-4) var(--s-1); color:var(--text-ghost) }
+.set__side .f-nav__group:first-child{ padding-top:var(--s-1) }
+.set__side .f-nav__group[hidden]{ display:none }
+.set__me.is-on{ box-shadow:0 0 0 var(--hair) var(--acc-line) inset }
+/* a view of its own inside a page (Netzlaufwerke, Dateifreigabe): the page gives the room */
+.rm.rm--embed{ padding:0; overflow:visible; gap:var(--s-5) }
 .page__head{ display:flex; align-items:center; gap:var(--s-3); margin-bottom:var(--s-3) }
 .page__head .f-h2{ margin:0 }
 .page__back{ display:none }
@@ -1820,5 +1828,7 @@ button.w-mon__item{ cursor:pointer }
 .nd__found{ display:flex; flex-wrap:wrap; gap:var(--s-2); margin-top:var(--s-2) }
 .nd__found .f-chip{ cursor:pointer; font-family:var(--mono); font-size:12px }
 .nd__more summary{ cursor:pointer; color:var(--text-dim); font-size:var(--fs-text-sm); padding-block:var(--s-2) }
-.nd .rm__acts{ flex-wrap:wrap; justify-content:flex-end }
+.nd .rm__role{ grid-template-columns:auto minmax(0, 1fr) }
+.nd .rm__acts{ grid-column:2; flex-wrap:wrap; justify-content:flex-start; margin-top:calc(-1 * var(--s-2)) }
+.nd__use small{ white-space:nowrap }
 @media (max-width: 640px){ .nd__pair{ grid-template-columns:1fr } }

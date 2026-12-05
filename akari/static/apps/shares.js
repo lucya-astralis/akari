@@ -1,4 +1,6 @@
-/* Freigaben: the file server's shares (the role files, shares.py).
+/* Dateifreigabe: the file server's shares (the role files, shares.py).
+   A page of Einstellungen (settings.js mounts AkariViews.shares into it); without
+   the role it is one switch that adds it, as Dateifreigabe on a Mac.
 
    The shares as rows of one group, each with its folder, who may use it and
    its rights; a share is edited in the form below the list, a new one too.
@@ -9,15 +11,40 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const t = s => Akari.t(s);
 
-  Akari.register('shares', {
-    title: 'Freigaben', icon: 'i-drive', art: 'files', size: [900, 640], order: 73,
-    create(win) {
-      win.body.classList.add('rm', 'sh');
+  // the page Einstellungen → Dateifreigabe (apps/settings.js mounts it); the app only leads there,
+  // so the Server-Manager's "Öffnen" of the file server lands on it too
+  Akari.register('shares', { title: 'Dateifreigabe', icon: 'i-drive', art: 'files', order: 73, dock: false, launch: false,
+    redirect: () => Akari.open('settings', { page: 'freigaben' }) });
+  (window.AkariViews ||= {}).shares = root => {
+      const win = { body: root };
+      win.body.classList.add('rm', 'rm--embed', 'sh');
       let data = null, edit = null;      // edit: the share in the form (null: none open; {} a new one)
+      let role = null, timer = 0;        // the role Dateiserver, while it is not here (being added, or failed)
 
       const load = async () => {
+        clearTimeout(timer);
+        if (!root.isConnected && data) return;          // the window went
         try { data = await Akari.api('/api/shares', { quiet: true }); } catch (e) { data = { error: e.message }; }
+        role = null;
+        if (data && !data.error && !data.installed) {
+          try { const r = await Akari.api('/api/roles', { quiet: true }); role = { ...r.roles.find(x => x.id === 'files'), apt: r.apt || {} }; } catch {}
+          if (role && (role.state === 'adding' || String(role.apt.running || '').startsWith('role:files'))) timer = setTimeout(load, 2000);
+        }
         draw();
+      };
+
+      // without the role: one switch, as Dateifreigabe on a Mac; it adds the role Dateiserver
+      const off = () => {
+        const apt = role?.apt || {}, adding = role?.state === 'adding' || String(apt.running || '').startsWith('role:files');
+        const failed = !adding && apt.last && !apt.last.ok && String(apt.last.job).startsWith('role:files');
+        return `<p class="page__lede f-dim">${t('Ordner im Netz freigeben, für Windows, macOS und Linux. Angemeldet wird mit dem Konto und seinem Passwort.')}</p>
+          <div class="grp">
+            <div class="opt"><span class="opt__txt"><b>${t('Dateifreigabe')}</b>
+              <small>${t(adding ? 'Wird eingerichtet … apt installiert Samba. Du kannst das Fenster schließen, es läuft weiter.' : 'Aus. Einschalten fügt die Rolle Dateiserver hinzu: Samba, und wsdd2, damit Windows den Rechner findet.')}</small></span>
+              ${adding ? `<span class="f-badge f-badge--warn">${t('wird hinzugefügt …')}</span>` : `<button class="f-btn f-btn--primary" data-enable ${role ? '' : 'disabled'}>${t('Einschalten')}</button>`}</div>
+            ${adding || failed ? `<div class="opt opt--stack"><span class="opt__txt"><b>${t(failed ? 'Das hat nicht geklappt.' : 'apt arbeitet')}</b></span>
+              <pre class="up__log">${esc((apt.log || []).slice(-12).join('\n'))}</pre></div>` : ''}
+          </div>`;
       };
 
       const who = s => s.users.length ? s.users.join(', ') : t('alle Konten');
@@ -57,21 +84,17 @@
 
       const draw = () => {
         if (!data || data.error) { win.body.innerHTML = `<div class="dk__empty"><p>${esc(data?.error || t('Akari antwortet nicht.'))}</p></div>`; return; }
-        if (!data.installed) {
-          win.body.innerHTML = `<div class="dk__empty"><p>${t('Freigaben gibt es mit der Rolle Dateiserver.')}</p>
-            <button class="f-btn f-btn--primary" data-open-app="roles">${t('Server-Manager')}</button></div>`;
-          return;
-        }
+        if (!data.installed) { win.body.innerHTML = off(); return; }
         const missing = (data.accounts || []).filter(a => !a.samba).map(a => a.name);
         win.body.innerHTML = `
-          <header class="rm__head f-group"><h2 class="f-h2">${t('Freigaben')}</h2>
-            <p class="f-dim">${t('Ordner, die der Dateiserver im Netz freigibt. Angemeldet wird mit dem Konto und seinem Passwort.')}</p></header>
+          <p class="page__lede f-dim">${t('Ordner, die der Dateiserver im Netz freigibt. Angemeldet wird mit dem Konto und seinem Passwort.')}</p>
           ${missing.length ? `<div class="grp"><div class="opt"><span class="opt__txt"><b>${t('Noch ohne Passwort für die Freigaben')}: <span translate="no">${esc(missing.join(', '))}</span></b>
             <small>${t('Samba kennt das Passwort erst, wenn sich das Konto einmal im Browser anmeldet oder ein neues bekommt.')}</small></span></div></div>` : ''}
           <section class="f-group rm__sec"><span class="f-label grp__label">${t('Freigegeben')} · ${data.shares.length}</span>
             ${data.shares.length ? `<div class="grp rm__list">${data.shares.map(row).join('')}</div>` : `<p class="f-dim rm__none">${t('Noch nichts.')}</p>`}
             ${edit ? '' : `<div><button class="f-btn f-btn--primary" data-new><svg><use href="#i-plus"/></svg>${t('Neue Freigabe')}</button></div>`}</section>
           ${edit ? form(edit) : ''}
+          <p class="f-dim rm__none">${t('Ausschalten heißt die Rolle Dateiserver entfernen:')} <button class="f-btn f-btn--sm f-btn--ghost" data-open-app="roles">${t('Server-Manager')}</button></p>
           <p class="f-dim rm__none sh__where" translate="no">${esc(data.store)} → ${esc(data.conf)}</p>`;
         if (edit) $('[data-form] input[name="name"]', win.body)?.focus();
       };
@@ -83,6 +106,13 @@
       win.body.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.openApp) return Akari.open(b.dataset.openApp);
+        if ('enable' in b.dataset) {
+          const ok = await Akari.ask({ title: t('Dateifreigabe einschalten?'), text: `${t('apt installiert')}: ${(role.packages || []).join(', ')}.`, ok: t('Einschalten') });
+          if (!ok) return;
+          b.disabled = true;
+          try { await Akari.api('/api/roles/files', { method: 'POST', json: { action: 'add' } }); } catch {}
+          return load();
+        }
         if ('new' in b.dataset) { edit = {}; return draw(); }
         if ('cancel' in b.dataset) { edit = null; return draw(); }
         if (b.dataset.edit) { edit = { ...data.shares.find(s => s.name === b.dataset.edit) }; edit.old = edit.name; return draw(); }
@@ -105,7 +135,6 @@
       });
 
       load();
-      return {};
-    },
-  });
+      return { reload: load };
+  };
 })();

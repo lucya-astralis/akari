@@ -442,19 +442,24 @@
         <span><b data-name>akari</b><small>Konto</small></span>
       </button>
       <nav class="f-nav" data-nav aria-label="Bereiche">
+        <span class="f-nav__group f-label" data-group>Persönlich</span>
         <a class="f-nav__item" href="#darstellung" data-page="darstellung" data-keys="farbschema hell dunkel akzent farbe nova hintergrund wallpaper bild sprache language english deutsch bewegung effekte transparenz"><svg><use href="#i-palette"/></svg>Darstellung</a>
         <a class="f-nav__item" href="#schreibtisch" data-page="schreibtisch" data-keys="desktops desktop sitzung arbeitsfläche leiste taskbar oben unten position widgets dock größe ausblenden symbole uhr sekunden datum nicht stören mitteilungen"><svg><use href="#i-dock"/></svg>Schreibtisch &amp; Leiste</a>
-        <a class="f-nav__item" href="#konto" data-page="konto" data-keys="name konto passwort anmeldung"><svg><use href="#i-user"/></svg>Konto</a>
-        <a class="f-nav__item" href="#konten" data-page="konten" data-keys="konten benutzer anlegen löschen verwalten admin" data-admin hidden><svg><use href="#i-users"/></svg>Konten</a>
-        <a class="f-nav__item" href="#software" data-page="software" data-keys="software pakete apt sudo installieren programme updates aktualisieren upgrade"><svg><use href="#i-box"/></svg>Software</a>
-        <a class="f-nav__item" href="#updates" data-page="updates" data-keys="updates aktualisieren upgrade automatisch apt sicherheit"><svg><use href="#i-refresh"/></svg>Updates</a>
-        <a class="f-nav__item" href="#tastatur" data-page="tastatur" data-keys="tastatur keyboard layout belegung konsole sprache"><svg><use href="#i-keyboard"/></svg>Tastatur</a>
+        <span class="f-nav__group f-label" data-group>Netzwerk &amp; Freigaben</span>
         <a class="f-nav__item" href="#netzwerk" data-page="netzwerk" data-keys="netzwerk network ip adresse dns gateway router mac lan"><svg><use href="#i-net"/></svg>Netzwerk</a>
         <a class="f-nav__item" href="#firewall" data-page="firewall" data-keys="firewall ports offen sperren nftables regeln sicherheit ping" data-admin hidden><svg><use href="#i-shield"/></svg>Firewall</a>
+        <a class="f-nav__item" href="#netzlaufwerke" data-page="netzlaufwerke" data-keys="netzlaufwerke laufwerk einhängen mount smb cifs nfs iscsi nas freigabe server verbinden" data-admin hidden><svg><use href="#i-drive"/></svg>Netzlaufwerke</a>
+        <a class="f-nav__item" href="#freigaben" data-page="freigaben" data-keys="dateifreigabe freigaben teilen samba smb windows ordner dateiserver" data-admin hidden><svg><use href="#i-folder"/></svg>Dateifreigabe</a>
+        <a class="f-nav__item" href="#ssh" data-page="ssh" data-keys="ssh fernzugriff remote anmeldung entfernt schlüssel key fernzugriff terminal port passwort"><svg><use href="#i-term"/></svg>Fernzugriff (SSH)</a>
+        <span class="f-nav__group f-label" data-group>System</span>
+        <a class="f-nav__item" href="#workspace" data-page="workspace" data-keys="allgemein system über version system kernel speicher platz debian apps über info gerätename hostname neustart ausschalten prozessor festplatte datenträger"><svg><use href="#i-info"/></svg>Allgemein</a>
         <a class="f-nav__item" href="#zeit" data-page="zeit" data-keys="datum uhrzeit zeit zeitzone ntp uhr"><svg><use href="#i-clock"/></svg>Datum &amp; Uhrzeit</a>
-        <a class="f-nav__item" href="#ssh" data-page="ssh" data-keys="ssh schlüssel key fernzugriff terminal port passwort"><svg><use href="#i-term"/></svg>SSH</a>
+        <a class="f-nav__item" href="#tastatur" data-page="tastatur" data-keys="tastatur keyboard layout belegung konsole sprache"><svg><use href="#i-keyboard"/></svg>Tastatur</a>
+        <a class="f-nav__item" href="#updates" data-page="updates" data-keys="updates aktualisieren upgrade automatisch apt sicherheit"><svg><use href="#i-refresh"/></svg>Updates</a>
+        <a class="f-nav__item" href="#software" data-page="software" data-keys="software pakete apt sudo installieren programme updates aktualisieren upgrade"><svg><use href="#i-box"/></svg>Software</a>
+        <a class="f-nav__item" href="#konten" data-page="konten" data-keys="konten benutzer anlegen löschen verwalten admin" data-admin hidden><svg><use href="#i-users"/></svg>Konten</a>
+        <span class="f-nav__group f-label" data-group>Verbunden</span>
         <a class="f-nav__item" href="#lucent" data-page="lucent" data-keys="lucent koppeln verwalten anmelden sso verknüpfen lucya"><svg><use href="#i-globe"/></svg>Lucent</a>
-        <a class="f-nav__item" href="#workspace" data-page="workspace" data-keys="version system kernel speicher platz debian apps über info gerätename hostname neustart ausschalten prozessor festplatte datenträger"><svg><use href="#i-info"/></svg>System</a>
       </nav>
       <p class="set__none f-dim" data-none hidden>Nichts gefunden.</p>
     </aside>
@@ -729,6 +734,16 @@
         <p class="f-dim fw__docker" data-fw-docker hidden>Docker veröffentlicht die Ports seiner Container an der Firewall vorbei (über NAT): sie sind erreichbar, auch wenn sie hier nicht stehen.</p>
       </section>
 
+      <section class="page page--wide" data-page="netzlaufwerke" hidden>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Netzlaufwerke</h2></header>
+        <div data-view="drives"></div>
+      </section>
+
+      <section class="page page--wide" data-page="freigaben" hidden>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Dateifreigabe</h2></header>
+        <div data-view="shares"></div>
+      </section>
+
       <section class="page" data-page="zeit" hidden>
         <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Datum &amp; Uhrzeit</h2></header>
         <p class="f-dim page__lede">Die Uhr des Systems: für Dateien, Protokolle und alle Konten gleich.</p>
@@ -747,7 +762,7 @@
       </section>
 
       <section class="page" data-page="ssh" hidden>
-        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">SSH</h2></header>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Fernzugriff (SSH)</h2></header>
         <p class="f-dim page__lede">Von einem anderen Rechner aus in deine Shell in Akari OS: gleiche Dateien, gleiches zsh, gleicher Benutzer.</p>
         <div class="grp">
           <div class="opt">
@@ -797,7 +812,7 @@
       </section>
 
       <section class="page" data-page="workspace" hidden>
-        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">System</h2></header>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Allgemein</h2></header>
         <div class="about">
           <svg class="am about__mark" viewBox="0 0 95.64 100" aria-hidden="true"><use href="#am"/></svg>
           <div><b class="f-subtitle" data-sys="osname">Akari OS</b><p class="f-dim" data-sys="about-line">–</p><span class="about__by">von <span class="wordmark" role="img" aria-label="lucya.systems"></span></span></div>

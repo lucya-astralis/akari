@@ -1,4 +1,5 @@
 /* Netzlaufwerke: other machines' storage, mounted here (SMB, NFS, iSCSI; drives.py).
+   A page of Einstellungen (settings.js mounts AkariViews.drives into it).
 
    The drives as rows of one group, each with where it comes from, the folder
    it appears in, whether it is connected and how full it is; connect and
@@ -18,10 +19,12 @@
     return `${i ? n.toFixed(n < 10 ? 1 : 0) : n} ${u[i]}`;
   };
 
-  Akari.register('drives', {
-    title: 'Netzlaufwerke', icon: 'i-drive', art: 'files', size: [940, 680], order: 74,
-    create(win) {
-      win.body.classList.add('rm', 'sh', 'nd');
+  // the page Einstellungen → Netzlaufwerke (apps/settings.js mounts it); the app only leads there
+  Akari.register('drives', { title: 'Netzlaufwerke', icon: 'i-drive', art: 'files', order: 74, dock: false, launch: false,
+    redirect: () => Akari.open('settings', { page: 'netzlaufwerke' }) });
+  (window.AkariViews ||= {}).drives = root => {
+      const win = { body: root };
+      win.body.classList.add('rm', 'rm--embed', 'sh', 'nd');
       const uid = Math.random().toString(36).slice(2, 8);     // ids of the form's radios, one set per window
       let data = null, edit = null, found = null, busy = false;   // edit: the drive in the form (null: none; {} a new one)
 
@@ -118,8 +121,7 @@
         }
         const on = data.drives.filter(d => d.state === 'on').length;
         win.body.innerHTML = `
-          <header class="rm__head f-group"><h2 class="f-h2">${t('Netzlaufwerke')}</h2>
-            <p class="f-dim">${t('Speicher anderer Rechner, hier als Ordner: Freigaben von Windows und NAS (SMB), NFS-Exporte und iSCSI-Platten. Sie kommen nach jedem Start wieder.')}</p></header>
+          <p class="page__lede f-dim">${t('Speicher anderer Rechner, hier als Ordner: Freigaben von Windows und NAS (SMB), NFS-Exporte und iSCSI-Platten. Sie kommen nach jedem Start wieder.')}</p>
           <section class="f-group rm__sec"><span class="f-label grp__label">${t('Laufwerke')} · ${data.drives.length}${data.drives.length ? ` · ${on} ${t('verbunden')}` : ''}</span>
             ${data.drives.length ? `<div class="grp rm__list">${data.drives.map(row).join('')}</div>` : `<p class="f-dim rm__none">${t('Noch keine.')}</p>`}
             ${edit ? '' : `<div><button class="f-btn f-btn--primary" data-new ${busy ? 'disabled' : ''}><svg><use href="#i-plus"/></svg>${t('Netzlaufwerk verbinden')}</button>
@@ -204,7 +206,6 @@
       });
 
       load();
-      return {};
-    },
-  });
+      return { reload: load };
+  };
 })();

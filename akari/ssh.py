@@ -1,6 +1,6 @@
 """SSH into Akari OS: the system's own OpenSSH (ssh.service, port 22).
 
-An admin turns it on and off in Einstellungen → SSH (systemctl enable/disable
+An admin turns it on and off in Einstellungen → Fernzugriff (SSH) (systemctl enable/disable
 --now ssh). Akari writes /etc/ssh/sshd_config.d/akari.conf: no root, no
 passwords, except for accounts that chose to allow theirs (a Match block).
 Keys come from each account's ~/.ssh/authorized_keys, as anywhere else.
@@ -48,7 +48,7 @@ def fingerprints() -> list[str]:
 def config_text() -> str:
     users = accounts.ssh_password_users()
     return "\n".join([
-        "# Akari OS: written by akarid (Einstellungen → SSH); changes here do not last.",
+        "# Akari OS: written by akarid (Einstellungen → Fernzugriff (SSH)); changes here do not last.",
         "# sshd takes the first value it reads, and this file comes before sshd_config.",
         "PermitRootLogin no",
         "PasswordAuthentication no",

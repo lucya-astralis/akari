@@ -149,11 +149,26 @@ ein eigenes Aussehen (`~/.config/akari/desktops/<id>/`). Oben rechts steht der
 Name; ein Klick darauf wechselt, die Apps laufen weiter. **Desktop beenden**
 beendet nur seine Apps.
 
+## Einstellungen
+
+Wie in macOS eine App für alles, oben das eigene Konto, darunter in Gruppen:
+
+- **Persönlich:** Darstellung, Schreibtisch & Leiste
+- **Netzwerk & Freigaben:** Netzwerk, Firewall, Netzlaufwerke, Dateifreigabe, Fernzugriff (SSH)
+- **System:** Allgemein (Gerätename, Version, Bauplan, Neustart), Datum & Uhrzeit, Tastatur, Updates, Software, Konten
+- **Verbunden:** Lucent
+
+Was den Rechner erreichbar macht und ihn fremden Speicher nutzen lässt, ist immer
+da (SSH, Netzlaufwerke). Was er anderen anbietet und eigene Server-Software braucht,
+ist eine Rolle: **Dateifreigabe** ist ohne die Rolle Dateiserver ein Schalter, der sie
+hinzufügt; entfernt wird sie im Server-Manager. Seiten, die den Rechner ändern,
+sehen nur Konten, die verwalten.
+
 ## Netzlaufwerke
 
 Akari hängt von Haus aus Speicher anderer Rechner ein (die Werkzeuge kommen mit `akari-server`): Freigaben
-von Windows, Samba und NAS (SMB), NFS-Exporte und iSCSI-Platten. In der App
-**Netzlaufwerke** (oder `akari drive`) trägt man den Server ein, **Suchen** fragt
+von Windows, Samba und NAS (SMB), NFS-Exporte und iSCSI-Platten. Unter
+**Einstellungen → Netzlaufwerke** (oder `akari drive`) trägt man den Server ein, **Suchen** fragt
 ihn, was er anbietet, und ein Klick wählt es aus. Jedes Laufwerk wird zu einer
 systemd-Mount-Unit in `/etc/systemd/system` (`_netdev`, `nofail`, nach
 `remote-fs.target`): es kommt nach jedem Start wieder, und ein fehlender Server
@@ -175,7 +190,7 @@ nicht erreichbar).
 
 ## SSH
 
-Ein Konto, das verwaltet, schaltet SSH unter **Einstellungen → SSH** ein
+Ein Konto, das verwaltet, schaltet SSH unter **Einstellungen → Fernzugriff (SSH)** ein
 (Port 2222, in `compose.yaml` an `127.0.0.1` gebunden). Jedes Konto legt dort
 seine öffentlichen Schlüssel ab (`~/.ssh/authorized_keys`) und entscheidet
 selbst, ob sein Passwort über SSH gilt. Ohne diese Wahl steht im `shadow` `*`:

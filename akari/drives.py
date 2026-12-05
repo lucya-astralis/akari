@@ -261,7 +261,7 @@ def text(d: dict, device: str = "") -> str:
     source = device if d["kind"] == "iscsi" else what(d)
     return "\n".join([
         f"{MARK} {d['name']}, written from {STORE} (drives.py).",
-        "# Changes here are overwritten: use the Netzlaufwerke app or akari drive.",
+        "# Changes here are overwritten: use Einstellungen → Netzlaufwerke or akari drive.",
         "[Unit]",
         f"Description=Akari network drive {d['name']} ({what(d)})",
         f"After={after}",

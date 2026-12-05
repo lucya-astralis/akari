@@ -98,7 +98,7 @@ def check(share: dict, others: list[dict]) -> dict:
 def text(shares: list[dict]) -> str:
     """akari-shares.conf: one section per share, as Samba reads it."""
     out = ["# Akari OS: the shares of the file server, written from /etc/akari/shares.json (shares.py).",
-           "# Changes here are overwritten: use the Freigaben app or akari share.", ""]
+           "# Changes here are overwritten: use Einstellungen → Dateifreigabe or akari share.", ""]
     for s in shares:
         who = " ".join(s["users"]) if s["users"] else f"@{GROUP}"
         out += [f"[{s['name']}]", f"   path = {s['path']}"]
@@ -119,7 +119,7 @@ def _include() -> None:
         cur = SMB.read_text(encoding="utf-8")
         if INCLUDE in cur:
             return
-        SMB.write_text(cur.rstrip("\n") + f"\n\n# Akari OS: the shares from the Freigaben app (akari-shares.conf)\n[global]\n   map to guest = Bad User\n{INCLUDE}\n", encoding="utf-8")
+        SMB.write_text(cur.rstrip("\n") + f"\n\n# Akari OS: the shares from Einstellungen → Dateifreigabe (akari-shares.conf)\n[global]\n   map to guest = Bad User\n{INCLUDE}\n", encoding="utf-8")
 
 
 def _folders(shares: list[dict]) -> None:

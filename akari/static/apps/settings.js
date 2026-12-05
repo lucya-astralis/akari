@@ -19,9 +19,25 @@
       win.body.classList.add('win__body--settings');
       const narrow = matchMedia('(max-width: 639px)');
 
-      /* pages */
+      /* pages: Persönlich, Netzwerk & Freigaben, System, Verbunden; the account is the card on top */
+      // a group's heading goes when none of its pages show (the search, or pages only for admins)
+      const groups = () => {
+        let head = null, any = false;
+        const done = () => { if (head) head.hidden = !any; };
+        $$('[data-nav] > *', el).forEach(n => {
+          if (n.hasAttribute('data-group')) { done(); head = n; any = false; } else if (!n.hidden) any = true;
+        });
+        done();
+      };
+      // pages that are views of their own (apps/drives.js, apps/shares.js): made once, loaded anew each visit
+      const views = {};
+      const view = name => {
+        if (views[name]) return views[name].reload();
+        const box = $(`[data-view="${name}"]`, el), make = window.AkariViews?.[name];
+        if (box && make) views[name] = make(box);
+      };
       const go = page => {
-        $$('[data-nav] .f-nav__item', el).forEach(a => {
+        $$('[data-nav] .f-nav__item, .set__me', el).forEach(a => {
           const on = a.dataset.page === page;
           a.classList.toggle('is-on', on);
           on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -41,6 +57,8 @@
         if (page === 'tastatur') loadKeyboard();
         if (page === 'konto') fillMe();
         if (page === 'lucent') loadLucent();
+        if (page === 'netzlaufwerke') view('drives');
+        if (page === 'freigaben') view('shares');
         requestAnimationFrame(() => Facet.layout());
       };
       el.addEventListener('click', e => {
@@ -57,6 +75,7 @@
           a.hidden = !hit; any ||= hit;
         });
         $('[data-none]', el).hidden = any;
+        groups();
       });
       search.addEventListener('keydown', e => {
         if (e.key === 'Enter') { const a = $$('[data-nav] .f-nav__item', el).find(x => !x.hidden); if (a) go(a.dataset.page); }
@@ -151,6 +170,7 @@
         $$('[data-fullname]', el).forEach(n => n.textContent = me.fullname);
         $('[data-acct-note]', el).textContent = `${me.name} · UID ${me.uid}${me.admin ? ` · ${Akari.t('darf Konten verwalten')}` : ''}`;
         $$('[data-nav] [data-admin]', el).forEach(n => { n.hidden = !me.admin; });
+        groups();
         const n = $('[data-sys="user"]', el); if (n) n.textContent = `${me.fullname} (${me.name}, UID ${me.uid})`;
       };
       const formName = $('[data-form="name"]', el), formPw = $('[data-form="password"]', el);
