@@ -290,6 +290,7 @@ window.AKARI_EN = {
     'Last (1/5/15 min)': 'Load (1/5/15 min)',
     'Die Werte sind die des ganzen Rechners, geteilt mit allen Konten darauf.': 'These are the numbers of the whole computer, shared by every account on it.',
     // Dateien (1.2.1)
+    "gibt es nicht oder liegt außerhalb der Orte von Dateien.": "does not exist or lies outside the places Files shows.",
     "Sonstiges": "Other",
     "Vor": "Forward",
     "Liste": "List",

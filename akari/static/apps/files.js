@@ -61,15 +61,17 @@
     create(win, args) {
       const P = prefs();
       win.body.classList.add('fm');
+      const dl = `fm-dirs-${Math.random().toString(36).slice(2, 9)}`;   // each window its own suggestions
       win.body.innerHTML = `
         <aside class="fm__side" data-side>
           <nav class="f-nav" aria-label="Orte">
             <span class="f-nav__group f-label">Favoriten</span>
             <div data-fav></div>
-            <span class="f-nav__group f-label" data-roots-h hidden>Netzwerk</span>
-            <div data-roots></div>
-            <span class="f-nav__group f-label">Sonstiges</span>
             <a class="f-nav__item" href="#" data-place="${TRASH}" data-drop-target="${TRASH}"><svg><use href="#i-trash"/></svg><span>Papierkorb</span><small class="fm__badge" data-trash-n></small></a>
+            <span class="f-nav__group f-label" data-drives-h hidden>Netzlaufwerke</span>
+            <div data-drives></div>
+            <span class="f-nav__group f-label" data-shares-h hidden>Freigaben</span>
+            <div data-shares></div>
           </nav>
           <div class="fm__df" data-df></div>
         </aside>
@@ -78,7 +80,11 @@
             <button class="f-btn f-btn--ghost f-btn--icon f-btn--sm f-tip" data-tip="Zurück" data-act="back" aria-label="Zurück"><svg><use href="#i-back"/></svg></button>
             <button class="f-btn f-btn--ghost f-btn--icon f-btn--sm f-tip" data-tip="Vor" data-act="forward" aria-label="Vor"><svg class="fm__flip"><use href="#i-back"/></svg></button>
             <button class="f-btn f-btn--ghost f-btn--icon f-btn--sm f-tip" data-tip="Eine Ebene höher" data-act="up" aria-label="Eine Ebene höher"><svg><use href="#i-up"/></svg></button>
-            <nav class="fm__crumbs" data-crumbs aria-label="Pfad" translate="no"></nav>
+            <div class="fm__path" data-path-box>
+              <nav class="fm__crumbs" data-crumbs aria-label="Pfad" translate="no"></nav>
+              <input class="fm__path-edit" data-path-edit hidden aria-label="Pfad" spellcheck="false" autocomplete="off" list="${dl}" translate="no">
+              <datalist id="${dl}" data-path-list></datalist>
+            </div>
             <label class="fm__search"><svg><use href="#i-search"/></svg><input type="search" data-search placeholder="Suchen" aria-label="Suchen" spellcheck="false" autocomplete="off"></label>
             <span class="fm__views" role="group" aria-label="Ansicht">
               <button class="f-btn f-btn--ghost f-btn--icon f-btn--sm f-tip" data-tip="Liste" data-view="list" aria-label="Liste"><svg><use href="#i-list"/></svg></button>
@@ -321,9 +327,13 @@
         if (!places) return;
         q('[data-fav]').innerHTML = [['', 'Home', 'i-home'], ...places.home.map(n => [n, n, HOMEDIRS[n] || 'i-folder'])].map(([p, label, ic]) =>
           `<a class="f-nav__item" href="#" data-place="${esc(p)}" data-drop-target="${esc(p)}"><svg><use href="#${ic}"/></svg><span>${esc(t(label))}</span></a>`).join('');
-        q('[data-roots]').innerHTML = places.roots.map(r =>
-          `<a class="f-nav__item${r.on ? '' : ' is-off'}" href="#" data-place="${esc(r.path)}" ${r.on ? `data-drop-target="${esc(r.path)}"` : ''} title="${esc(r.address || r.path)}"><svg><use href="#${r.kind === 'drive' ? 'i-drive' : 'i-users'}"/></svg><span translate="no">${esc(r.name)}</span>${r.on ? '' : `<small class="fm__badge">${t('getrennt')}</small>`}</a>`).join('');
-        q('[data-roots-h]').hidden = !places.roots.length;
+        // network drives (mounted from elsewhere) and shares (folders of this machine others use) apart
+        for (const kind of ['drive', 'share']) {
+          const rs = places.roots.filter(r => r.kind === kind);
+          q(`[data-${kind}s]`).innerHTML = rs.map(r =>
+            `<a class="f-nav__item${r.on ? '' : ' is-off'}" href="#" data-place="${esc(r.path)}" ${r.on ? `data-drop-target="${esc(r.path)}"` : ''} title="${esc(r.address || r.path)}"><svg><use href="#${kind === 'drive' ? 'i-drive' : 'i-users'}"/></svg><span translate="no">${esc(r.name)}</span>${r.on ? '' : `<small class="fm__badge">${t('getrennt')}</small>`}</a>`).join('');
+          q(`[data-${kind}s-h]`).hidden = !rs.length;
+        }
         q('[data-trash-n]').textContent = places.trash || '';
         const df = places.df;
         q('[data-df]').innerHTML = df ? `<span>Home: ${Akari.fmtBytes(df.free)} ${t('frei')}</span><span class="fm__meter"><i style="width:${Math.round(100 - df.free / df.total * 100)}%"></i></span>` : '';
@@ -365,6 +375,73 @@
         } catch {}
       };
       const endSearch = () => { if (found) { found = null; crumbs(); } filter = ''; search.value = ''; previewFor = null; render(); };
+
+      /* ---------- the path bar: click beside the crumbs (or ⌘L) and type a path ---------- */
+      const pathBox = q('[data-path-box]'), pathEdit = q('[data-path-edit]'), pathList = q('[data-path-list]');
+      // what the field says and takes: ~/Dokumente in the home, /mnt/NAS on a drive
+      // anything else is relative to the folder shown ("Projekt/src")
+      const typedToPath = v => {
+        v = v.trim().replace(/\/+$/, '') || '~';
+        if (v === '~') return '';
+        if (v.startsWith('~/')) return v.slice(2);
+        if (v.startsWith('/')) return v;
+        return join(path, v);
+      };
+      const editPath = () => {
+        if (found) endSearch();
+        pathEdit.value = `${shown(path)}/`;
+        pathEdit.hidden = false;
+        q('[data-crumbs]').hidden = true;
+        pathEdit.focus();
+        pathEdit.setSelectionRange(pathEdit.value.length, pathEdit.value.length);   // go on typing from here
+        suggest();
+      };
+      const stopEdit = () => { pathEdit.hidden = true; q('[data-crumbs]').hidden = false; pathList.innerHTML = ''; suggestFor = null; };
+      let suggestT, suggestFor = null;
+      // the folders in the folder being typed, as suggestions
+      const suggest = () => {
+        clearTimeout(suggestT);
+        suggestT = setTimeout(async () => {
+          const v = pathEdit.value, cut = v.lastIndexOf('/');
+          const base = cut < 0 ? shown(path) : v.slice(0, cut) || '/';
+          if (`${cut < 0}${base}` === suggestFor) return;
+          suggestFor = `${cut < 0}${base}`;
+          try {
+            const r = await Akari.api(url('', typedToPath(base)), { quiet: true });
+            const pre = cut < 0 ? '' : base === '/' ? '/' : `${base}/`;
+            pathList.innerHTML = r.entries.filter(e => e.dir && (P.hidden || !e.hidden)).slice(0, 200).map(e => `<option value="${esc(pre + e.name)}/">`).join('');
+          } catch { pathList.innerHTML = ''; }
+        }, 120);
+      };
+      const goTyped = async () => {
+        const to = typedToPath(pathEdit.value);
+        stopEdit();
+        try {
+          const r = await Akari.api(url('info', to), { quiet: true });
+          if (r.dir) load(r.path);
+          else load(parent(r.path), { select: r.path });     // a file: its folder, with it selected
+          list.focus();
+        } catch (err) { Facet.toast(`„${pathEdit.value.trim()}“ ${t('gibt es nicht oder liegt außerhalb der Orte von Dateien.')}`, { tone: 'err' }); }
+      };
+      pathEdit.addEventListener('input', suggest);
+      pathEdit.addEventListener('keydown', ev => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); goTyped(); }
+        if (ev.key === 'Escape') { ev.preventDefault(); stopEdit(); list.focus(); }
+        // Tab completes to the one folder that fits, or as far as all that fit agree
+        if (ev.key === 'Tab' && !ev.shiftKey) {
+          ev.preventDefault();
+          const v = pathEdit.value, opts = [...pathList.options].map(o => o.value).filter(o => o.toLowerCase().startsWith(v.toLowerCase()));
+          if (!opts.length) return;
+          let common = opts[0];
+          for (const o of opts) while (!o.toLowerCase().startsWith(common.toLowerCase())) common = common.slice(0, -1);
+          pathEdit.value = opts.length === 1 ? opts[0] : (common.length > v.length ? common : v);
+          suggest();
+        }
+      });
+      pathEdit.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== pathEdit) stopEdit(); }, 150));
+      // a click on the bar beside the crumbs, not on one of them
+      pathBox.addEventListener('click', ev => { if (!ev.target.closest('button, input') && !found) editPath(); });
 
       /* ---------- opening ---------- */
       const fetchUrl = href => { const a = document.createElement('a'); a.href = href; document.body.append(a); a.click(); a.remove(); };
@@ -897,6 +974,7 @@
         if ((ev.altKey || mod) && ev.key === 'ArrowUp') { ev.preventDefault(); return act.up(); }
         if (mod && ev.key === 'ArrowDown') { ev.preventDefault(); return openEntry(selected()[0]); }
         if (mod && k === 'f') { ev.preventDefault(); search.focus(); search.select(); return; }
+        if (mod && k === 'l') { ev.preventDefault(); return editPath(); }
         if (mod && ev.shiftKey && k === 'n') { ev.preventDefault(); return mkdir(); }
         if (mod && ev.shiftKey && (k === '.' || k === '>' || k === ':')) { ev.preventDefault(); return toggleHidden(); }
         if (!ev.target.closest('.fm__list')) return;
@@ -932,7 +1010,8 @@
       loadPlaces();
       load(path, { push: false });
       return {
-        focus: () => list.focus(),
+        // the window takes focus on every click: not away from a field in it (the path bar, a name being renamed)
+        focus: () => { if (!win.body.contains(document.activeElement) || document.activeElement === win.body) list.focus(); },
         args: a => { if (a?.path !== undefined) load(a.path); },
       };
     },

@@ -351,7 +351,13 @@ button{ font:inherit; color:inherit }
 .fm__bar .f-btn.is-on{ color:var(--acc); background:var(--acc-soft) }
 .fm__flip{ transform:scaleX(-1) }
 .fm__spacer{ flex:1 }
-.fm__crumbs{ flex:1; display:flex; align-items:center; gap:var(--s-0); min-width:0; overflow-x:auto; scrollbar-width:none; margin:0 var(--s-2) }
+.fm__path{ flex:1; display:flex; align-items:center; min-width:0; height:30px; margin:0 var(--s-2); border-radius:var(--r-control); cursor:text;
+  transition:background-color var(--dur-1) var(--ease) }
+.fm__path:hover{ background:color-mix(in oklch, var(--surface-2) 60%, transparent) }
+.fm__crumbs{ flex:0 1 auto; display:flex; align-items:center; gap:var(--s-0); min-width:0; overflow-x:auto; scrollbar-width:none }
+.fm__crumbs[hidden], .fm__path-edit[hidden]{ display:none }
+.fm__path-edit{ flex:1; min-width:0; height:30px; padding:0 var(--s-3); border:var(--hair) solid var(--acc); border-radius:var(--r-control); outline:0;
+  background:var(--surface); color:var(--text); font:var(--fs-300)/1 var(--mono); box-shadow:0 0 0 3px var(--acc-soft) }
 .fm__crumbs button{ flex:none; display:inline-flex; align-items:center; gap:var(--s-2); max-width:22ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--s-1) var(--s-2);
   border:0; border-radius:var(--r-control); background:none; color:var(--text-dim); font-weight:500; cursor:pointer;
   transition:background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }

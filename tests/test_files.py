@@ -167,3 +167,9 @@ def test_zip_download(fs):
     r = c.get("/api/fs/zip", params=[("p", "a.txt"), ("p", str(nas))])
     assert r.status_code == 200 and "Dateien.zip" in r.headers["content-disposition"]
     assert not list((config.CACHE).glob("akari-zip-*"))
+
+
+def test_the_home_typed_as_an_absolute_path_is_the_home(home):
+    (home / "Dokumente").mkdir()
+    assert files.target(str(home.resolve() / "Dokumente")) == (home / "Dokumente").resolve()
+    assert files._rel(files.target(str(home.resolve()))) == ""

@@ -141,6 +141,9 @@ def _raw(rel: str) -> Path:
     rel = rel or ""
     if rel.startswith("/"):
         p = Path(os.path.normpath(rel))
+        h = _home()
+        if p == h or h in p.parents or p == config.HOME or config.HOME in p.parents:   # typed as /home/ana/…
+            return Path(os.path.normpath(h / p.relative_to(h if (p == h or h in p.parents) else config.HOME)))
         for r in roots():
             rp = Path(r["path"])
             if p == rp or rp in p.parents:
