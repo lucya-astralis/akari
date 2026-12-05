@@ -4,6 +4,9 @@
     tools/release.py 1.2.2            writes debian/versions
     tools/release.py 1.2.2 --dry      only says what it would do
     tools/release.py 1.2.2 --also akari-shell   raises one more by hand
+    tools/release.py --suffix +git20261206.abc1234
+                                      a testing build (akari-distro's CI): only the
+                                      packages changed since the tag get the suffix
 
 Compares the tree (committed or not) with the newest release tag (v*): a
 package whose files changed gets the new release's version, the others keep
@@ -83,10 +86,13 @@ def owners(path: str) -> tuple[str, ...] | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("release")
+    ap.add_argument("release", nargs="?")
+    ap.add_argument("--suffix", help="testing: put this on the changed packages' versions")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--also", nargs="*", default=[])
     a = ap.parse_args()
+    if not a.release and not a.suffix:
+        ap.error("ein Release (1.2.3) oder --suffix")
     tag = git("tag", "-l", "v*", "--sort=-v:refname").split()[0]
     changed = set(git("diff", "--name-only", tag).split()) | set(git("ls-files", "--others", "--exclude-standard").split())
     old = read_versions(git("show", f"{tag}:debian/versions")) if "debian/versions" in git("ls-tree", "-r", "--name-only", tag) else {}
@@ -114,6 +120,16 @@ def main() -> int:
         if p not in cur:
             sys.exit(f"{p}: kein Paket in debian/versions")
         why.setdefault(p, []).append("--also")
+
+    if a.suffix:
+        # testing: what changed gets <its version><suffix>, the rest is stable's package as it is
+        text = VERSIONS.read_text(encoding="utf-8")
+        for p in cur:
+            v = cur[p] + a.suffix if p in why else cur[p]
+            print(f"  {p:22} {v}")
+            text = re.sub(rf"^({re.escape(p)}\s+)\S+$", rf"\g<1>{v}", text, flags=re.M)
+        VERSIONS.write_text(text, encoding="utf-8")
+        return 0
 
     print(f"seit {tag}:")
     out = {}
