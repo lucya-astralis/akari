@@ -1,3 +1,27 @@
+akari (1.2.1) trixie; urgency=medium
+
+  * Files reaches past the home: the network drives and the shares are
+    places in the sidebar, with the rights of the account, and a path must
+    stay inside one of them, links included.
+  * Files as a real file manager: list with sortable columns or a grid with
+    thumbnails, a preview beside the folder and Quick Look on Space (images,
+    video, audio, text, PDF), selecting several entries, renaming in place,
+    duplicating, compressing to ZIP, extracting zip and tar, downloading
+    several entries or a folder as ZIP, information on size, owner and
+    rights.
+  * Drag entries onto folders, places or the path to move them (Ctrl/Alt or
+    another drive copies); drop files or whole folders from the computer to
+    upload them, with progress. Typing filters the folder, Enter searches
+    all folders below.
+  * The trash follows freedesktop (.trashinfo) and puts things back where
+    they were. On drives and shares, which have no trash, deleting is for
+    good after asking.
+  * Terminal opens in a folder from Files (Im Terminal öffnen).
+  * Every role says where it is used, and where it is missing a switch adds
+    it. Docker is installed through the Container host role.
+
+ -- Akari OS <packages@lucya.systems>  Sat, 05 Dec 2026 23:10:00 +0900
+
 akari (1.2.0) trixie; urgency=medium
 
   * Network drives: SMB, NFS and iSCSI mounted here, from Einstellungen →
