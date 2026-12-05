@@ -1,3 +1,11 @@
+akari (1.2.4) trixie; urgency=medium
+
+  * Welcome opens again after every new sign-in: it remembers the sign-in it
+    was shown for (/api/session "signin"), not the browser tab, so a sign-in
+    with Lucent or in a restored tab is greeted too; a reload is not.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 06 Dec 2026 00:06:33 +0900
+
 akari (1.2.3) trixie; urgency=medium
 
   * Widgets: every widget comes in small, medium and large, each laid out on
