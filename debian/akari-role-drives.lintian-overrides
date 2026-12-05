@@ -1,2 +1,0 @@
-# a server role: a metapackage that only brings its dependencies (roles.py)
-akari-role-drives: empty-binary-package

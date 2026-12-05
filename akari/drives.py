@@ -469,7 +469,7 @@ def save(drive: dict, old_name: str | None = None, password: str | None = None, 
     others = [x for x in drives if x is not old]
     d = check(drive, others)
     if not tools()[d["kind"]]:
-        raise DriveError(f"Für {d['kind'].upper()} fehlen hier die Werkzeuge: die Rolle Netzlaufwerke bringt sie.")
+        raise DriveError(f"Für {d['kind'].upper()} fehlen hier die Werkzeuge: sie kommen mit akari-server (sudo apt install akari-server).")
     if password is not None and not TEXT.match(password):
         raise DriveError("Das Passwort passt so nicht: eine Zeile, bis 128 Zeichen.")
     if password is None:            # keep what it had (under its old name, when renamed)
@@ -556,7 +556,7 @@ def scan(kind: str, server: str, user: str = "", password: str = "", domain: str
     if not TEXT.match(password or ""):
         raise DriveError("Das Passwort passt so nicht: eine Zeile.")
     if not tools()[f"{kind}_scan"]:
-        raise DriveError("Zum Suchen fehlt hier das Werkzeug: die Rolle Netzlaufwerke bringt es.")
+        raise DriveError("Zum Suchen fehlt hier das Werkzeug: es kommt mit akari-server (sudo apt install akari-server).")
     out = []
     if kind == "smb":
         args = ["smbclient", "-g", "-L", f"//{probe['server']}", "-m", "SMB3", "-t", "10"]

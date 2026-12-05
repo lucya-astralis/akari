@@ -91,11 +91,6 @@ EN = {
     "Container-Host": "Container host", "Dateiserver": "File server", "Spieleserver": "Game servers", "Medienserver": "Media server",
     "Docker und Compose: Dienste in Containern, neben dem Desktop.": "Docker and Compose: services in containers, next to the desktop.",
     "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.": "Samba: share folders on the network, for Windows, macOS and Linux.",
-    "Netzlaufwerke": "Network drives",
-    "SMB, NFS und iSCSI: Speicher anderer Rechner und NAS hier einhängen, auch nach jedem Start.":
-        "SMB, NFS and iSCSI: mount the storage of other machines and NAS here, after every boot too.",
-    "Eingehängte Laufwerke bleiben bis zum nächsten Start, danach fehlen die Werkzeuge. Die Einstellungen bleiben in /etc/akari/drives.json.":
-        "Mounted drives stay until the next boot, after that the tools are missing. The settings stay in /etc/akari/drives.json.",
     "Spieleserver mit einem bewährten Panel (Pelican, Crafty), in Containern.": "Game servers with a proven panel (Pelican, Crafty), in containers.",
     "Sunshine und Steam: spielen per Moonlight auf jedem Gerät. Begleitete Einrichtung je nach GPU.":
         "Sunshine and Steam: play with Moonlight on any device. A guided setup for each kind of GPU.",

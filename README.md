@@ -27,11 +27,11 @@ braucht es nicht.
 | Paket | Was | |
 |---|---|---|
 | `akari` | der Kern: Rollen, Dienste, Updates, Konten, System; der Befehl `akari`, die Begrüßung, die Konsole | immer |
-| `akari-server` | Werkzeuge und Einstellungen für einen Server: fail2ban, zram, BBR, Journal, Editor, git, curl, Netzwerk-Werkzeuge | immer |
+| `akari-server` | Werkzeuge und Einstellungen für einen Server: fail2ban, zram, BBR, Journal, Editor, git, curl, Netzwerk-Werkzeuge, Netzlaufwerke (SMB, NFS, iSCSI) | immer |
 | `akari-shell` | zsh mit oh-my-zsh, powerlevel10k und fastfetch; Microsoft Edit (`msedit`) als Editor | immer |
 | `akari-web` | akarid, die Anmeldung, die Sitzungen, die Oberfläche, Caddy | Rolle *Desktop* |
 | `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
-| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba), `drives` (Netzlaufwerke: SMB, NFS, iSCSI) | wählbar |
+| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba) | wählbar |
 
 ## akari in der Konsole
 
@@ -151,7 +151,7 @@ beendet nur seine Apps.
 
 ## Netzlaufwerke
 
-Mit der Rolle *Netzlaufwerke* hängt Akari Speicher anderer Rechner ein: Freigaben
+Akari hängt von Haus aus Speicher anderer Rechner ein (die Werkzeuge kommen mit `akari-server`): Freigaben
 von Windows, Samba und NAS (SMB), NFS-Exporte und iSCSI-Platten. In der App
 **Netzlaufwerke** (oder `akari drive`) trägt man den Server ein, **Suchen** fragt
 ihn, was er anbietet, und ein Klick wählt es aus. Jedes Laufwerk wird zu einer
@@ -170,6 +170,8 @@ nicht erreichbar).
   Dateisystem der LUN ein. Eine leere Platte formatiert es mit ext4, nur wenn man
   es ankreuzt und nur, wenn wirklich nichts darauf ist (`wipefs`).
 - Ein Ordner, in dem schon Dateien liegen, wird nicht verdeckt.
+- `rpcbind`, das der NFS-Client mitbringt, lauscht nur auf diesem Rechner (127.0.0.1),
+  nicht im Netz; NFSv4 braucht es gar nicht.
 
 ## SSH
 

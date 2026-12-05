@@ -11,6 +11,8 @@ if [ "$1" = configure ]; then
 		journalctl --flush >/dev/null 2>&1 || true
 		deb-systemd-invoke start systemd-zram-setup@zram0.service >/dev/null 2>&1 || true
 		deb-systemd-invoke reload-or-restart fail2ban.service >/dev/null 2>&1 || true
+		# rpcbind (for the NFS client) only on this machine: the socket listens anew
+		systemctl restart rpcbind.socket rpcbind.service >/dev/null 2>&1 || true
 	fi
 fi
 exit 0

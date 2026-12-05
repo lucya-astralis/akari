@@ -242,7 +242,7 @@ def drive(args) -> int:
                 print(f"{d['name']}: {d['error']}")
         missing = [k.upper() for k in drives.KINDS if not st["tools"][k]]
         if missing:
-            print(L(f"Ohne Werkzeuge für {', '.join(missing)}: sudo akari role add drives", f"No tools for {', '.join(missing)}: sudo akari role add drives"))
+            print(L(f"Ohne Werkzeuge für {', '.join(missing)}: sudo apt install akari-server", f"No tools for {', '.join(missing)}: sudo apt install akari-server"))
         print(f"{motd.DIM}{st['store']}{motd.RESET}")
         return 0
     if args.action == "scan":

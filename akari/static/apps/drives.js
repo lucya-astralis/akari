@@ -69,7 +69,7 @@
               <div class="f-seg" role="radiogroup">${KINDS.map(([v, l]) =>
                 `<input type="radio" name="kind" id="nd-${v}-${uid}" value="${v}" ${k === v ? 'checked' : ''}><label for="nd-${v}-${uid}">${l}</label>`).join('')}<span class="f-seg__thumb"></span></div>
               <small>${t({ smb: 'Windows-Freigaben, Samba, die meisten NAS.', nfs: 'Linux- und Unix-Server, NAS mit NFS.', iscsi: 'Eine ganze Platte übers Netz, von einem NAS oder SAN.' }[k])}</small>
-              ${tools[k] === false ? `<small class="nd__err">${t('Dafür fehlen hier die Werkzeuge: die Rolle Netzlaufwerke bringt sie.')}</small>` : ''}</div>
+              ${tools[k] === false ? `<small class="nd__err">${t('Dafür fehlen hier die Werkzeuge: sie kommen mit akari-server.')}</small>` : ''}</div>
             ${field('name', 'Name', s.name, { ph: t('Fotos'), hint: t('So heißt es hier, und der Ordner unter /mnt.') })}
             <div class="nd__pair">
               ${field('server', 'Server', s.server, { ph: serverPh })}
@@ -113,8 +113,7 @@
       const draw = () => {
         if (!data || data.error) { win.body.innerHTML = `<div class="dk__empty"><p>${esc(data?.error || t('Akari antwortet nicht.'))}</p></div>`; return; }
         if (!data.installed && !data.drives.length) {
-          win.body.innerHTML = `<div class="dk__empty"><p>${t('Netzlaufwerke gibt es mit der Rolle Netzlaufwerke: sie bringt die Werkzeuge für SMB, NFS und iSCSI.')}</p>
-            <button class="f-btn f-btn--primary" data-open-app="roles">${t('Server-Manager')}</button></div>`;
+          win.body.innerHTML = `<div class="dk__empty"><p>${t('Die Werkzeuge für SMB, NFS und iSCSI fehlen. Sie kommen mit akari-server: sudo apt install akari-server')}</p></div>`;
           return;
         }
         const on = data.drives.filter(d => d.state === 'on').length;
