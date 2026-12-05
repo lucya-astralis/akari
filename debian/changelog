@@ -1,3 +1,18 @@
+akari (1.2.2) trixie; urgency=medium
+
+  * Each package has a version of its own (debian/versions) and goes up only
+    in a release that changed something in it, so an update downloads what
+    changed and not everything. tools/release.py decides which. The release
+    of a machine is the newest of its Akari packages.
+  * Einstellungen → Allgemein shows the right release (it said 1.1.0) and the
+    version of each Akari package.
+  * Files: a path bar to type into (click beside the path, or ⌘L / Ctrl+L),
+    with the folders as suggestions and Tab to complete; a file's path opens
+    its folder with the file selected. The sidebar shows the trash among the
+    favourites and keeps network drives and shares apart.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 06 Dec 2026 00:10:00 +0900
+
 akari (1.2.1) trixie; urgency=medium
 
   * Files reaches past the home: the network drives and the shares are
