@@ -171,8 +171,10 @@ async def setup(body: SetupIn, request: Request) -> Response:
 def session(request: Request) -> dict:
     acct = _me(request)
     s = auth.current(request)
+    # signin: when this sign-in began, the same in every tab of it (apps/welcome.js greets once per sign-in)
     return {**acct.public(), "uid": acct.uid, "home": str(acct.home), "os": _os(), "hostname": config.HOSTNAME,
-            "desktop": {"id": s.desktop, "name": s.desktop_name} if s and s.desktop else None}
+            "desktop": {"id": s.desktop, "name": s.desktop_name} if s and s.desktop else None,
+            "signin": int(s.created) if s else None}
 
 
 async def _agent(acct: accounts.Account, method: str, path: str, json: dict | None = None, desktop: str | None = None) -> dict:

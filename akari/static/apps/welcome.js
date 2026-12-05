@@ -260,9 +260,16 @@
     },
   });
 
-  // once per sign-in (a reload in the same tab does not count again), while the account wants it
+  /* once per sign-in, while the account wants it. The sign-in is the session's own (/api/session
+     "signin"), not the tab's: a sign-in with Lucent, in a new tab or in one the browser restored is
+     greeted too, a reload or a second tab of the same sign-in is not */
   const greet = async () => {
-    try { if (sessionStorage.getItem('akari-welcomed')) return; sessionStorage.setItem('akari-welcomed', '1'); } catch {}
+    const me = Akari.me?.signin ? Akari.me : await Akari.api('/api/session', { quiet: true }).catch(() => null);
+    const key = me?.signin ? `${me.name}:${me.signin}` : '';
+    try {
+      if (key && localStorage.getItem('akari-welcomed') === key) return;
+      if (key) localStorage.setItem('akari-welcomed', key);
+    } catch {}
     const r = await Akari.api('/api/welcome', { quiet: true }).catch(() => null);
     if (r?.show) setTimeout(() => Akari.open('welcome'), 600);
   };
