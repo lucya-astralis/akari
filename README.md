@@ -158,11 +158,29 @@ Wie in macOS eine App für alles, oben das eigene Konto, darunter in Gruppen:
 - **System:** Allgemein (Gerätename, Version, Bauplan, Neustart), Datum & Uhrzeit, Tastatur, Updates, Software, Konten
 - **Verbunden:** Lucent
 
-Was den Rechner erreichbar macht und ihn fremden Speicher nutzen lässt, ist immer
-da (SSH, Netzlaufwerke). Was er anderen anbietet und eigene Server-Software braucht,
-ist eine Rolle: **Dateifreigabe** ist ohne die Rolle Dateiserver ein Schalter, der sie
-hinzufügt; entfernt wird sie im Server-Manager. Seiten, die den Rechner ändern,
-sehen nur Konten, die verwalten.
+Seiten, die den Rechner ändern, sehen nur Konten, die verwalten.
+
+## Was eine Rolle ist und was nicht
+
+- **Keine Rolle** ist, was jeder Server braucht, um verwaltet und erreicht zu werden
+  oder fremde Dinge zu nutzen: Netzwerk, Firewall, Fernzugriff (SSH), Netzlaufwerke,
+  Updates, Konten, Zeit. Das ist immer da, ohne Schalter.
+- **Eine Rolle** ist ein Dienst, den der Rechner anderen anbietet, mit eigener
+  Server-Software und eigenen Ports, den nicht jeder Rechner braucht.
+- **Jede Rolle erscheint dort, wo man sie benutzt**, auch bevor sie hinzugefügt ist:
+  als Seite der Einstellungen, wenn sie Einstellungssache ist, sonst in ihrer App.
+  Fehlt sie, steht dort ein Schalter, der genau diese Rolle hinzufügt. Entfernt wird
+  im Server-Manager, der alle zeigt und bei jeder sagt, wo sie zu finden ist.
+
+| Rolle | zu finden |
+|---|---|
+| Dateiserver (Samba) | Einstellungen → Dateifreigabe |
+| Container-Host (Docker) | App Docker |
+| Desktop | nur im Server-Manager: die Oberfläche schaltet sich nicht selbst ab |
+| VPN, Medienserver *(geplant)* | Einstellungen → VPN, Einstellungen → Medienfreigabe |
+| Spieleserver, Cloud Gaming *(geplant)* | ihre eigenen Apps |
+
+Eine geplante Rolle bekommt ihre Seite oder App, wenn sie gebaut ist.
 
 ## Netzlaufwerke
 

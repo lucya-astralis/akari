@@ -903,8 +903,12 @@ async def docker_images(request: Request) -> dict:
 
 @app.post("/api/docker/install")
 async def docker_install(request: Request) -> dict:
+    # the Container-Host role, as the Server-Manager adds it (roles.py: a role's place has the switch that adds it)
     _admin(request)
-    await asyncio.to_thread(_host_call, host.start, "docker")
+    try:
+        await asyncio.to_thread(roles.change, "container", "add")
+    except (roles.RoleError, host.HostError) as e:
+        raise HTTPException(400, str(e))
     return {"ok": True}
 
 

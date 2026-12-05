@@ -84,13 +84,15 @@
       const renderInstall = async () => {
         let up = null;
         try { up = await Akari.api('/api/host/updates', { quiet: true }); } catch {}
-        installing = up?.running === 'docker';
-        const failed = !installing && up?.last?.job === 'docker' && !up.last.ok;
+        // the Container-Host role being added (roles.py), here or from the Server-Manager
+        const job = j => j === 'docker' || String(j || '').startsWith('role:container:add');
+        installing = job(up?.running);
+        const failed = !installing && job(up?.last?.job) && !up.last.ok;
         main.innerHTML = `<div class="dk__empty">
           <svg class="dk__hero"><use href="#app-docker"/></svg>
           <h2 class="f-h2">${t(st.installed ? 'Docker läuft nicht' : 'Docker einrichten')}</h2>
           <p class="f-dim">${t(st.installed ? 'Docker ist installiert, aber der Dienst antwortet nicht. Im Terminal: sudo systemctl start docker'
-            : 'Container für Dienste neben dem Desktop: Datenbanken, Web-Apps, Lucent. Akari installiert Docker aus Debian (docker.io und Compose).')}</p>
+            : 'Container für Dienste neben dem Desktop: Datenbanken, Web-Apps, Lucent. Docker installieren fügt die Rolle Container-Host hinzu: Docker aus Debian (docker.io und Compose).')}</p>
           ${st.installed ? '' : `<button class="f-btn f-btn--primary" data-install ${installing ? 'disabled' : ''}>${t(installing ? 'Wird installiert …' : 'Docker installieren')}</button>`}
           ${failed ? `<p class="f-status f-status--err">${t('Die Installation ist fehlgeschlagen.')}</p>` : ''}
           ${(installing || failed) && up.log.length ? `<pre class="up__log dk__log--small">${esc(up.log.join('\n'))}</pre>` : ''}

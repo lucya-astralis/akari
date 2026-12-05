@@ -1,7 +1,8 @@
 """Docker on Akari OS: the engine, its containers and images, and Lucent on top.
 
-Docker is not part of Akari; an account that manages installs it from
-Debian with one click (docker.io, through host.py's apt unit). akarid then
+Docker is not part of Akari; it is the Container-Host role (roles.py), which
+an account that manages adds here with one click or in the Server-Manager
+(docker.io from Debian, through host.py's apt unit). akarid then
 talks to the engine over its socket, as root: whoever holds that socket is
 root on the machine, so every route here is for accounts that manage only.
 

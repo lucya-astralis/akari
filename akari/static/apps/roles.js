@@ -46,7 +46,7 @@
         return `<div class="rm__role${soon ? ' is-soon' : ''}">
           <svg class="rm__art"><use href="#${esc(r.icon)}"/></svg>
           <span class="rm__txt"><b>${esc(t(r.name))}${here && r.adopted ? ` <span class="f-badge" title="${esc(t('Schon von Hand eingerichtet: als Rolle übernommen.'))}">${t('übernommen')}</span>` : ''}</b>
-            <small>${esc(t(r.summary))}</small>${facts}</span>
+            <small>${esc(t(r.summary))}</small>${r.where && r.id !== 'desktop' ? `<small class="rm__where">${t(soon ? 'Kommt nach' : 'Zu finden unter')} ${esc(t(r.where))}</small>` : ''}${facts}</span>
           <span class="rm__acts">${acts}</span></div>`;
       };
 

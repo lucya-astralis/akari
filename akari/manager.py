@@ -88,6 +88,7 @@ EN = {
         "The interface in the browser: windows, apps and all of the administration. Without it, akari manages at the console.",
     "Die Oberfläche im Browser verschwindet, auch diese hier, sobald apt fertig ist. Danach: an der Konsole oder per SSH anmelden und akari eingeben. Konten und Dateien bleiben.":
         "The interface in the browser goes away, this one too, once apt is done. Then: sign in at the console or over SSH and type akari. Accounts and files stay.",
+    "App Docker": "the Docker app", "Einstellungen → Dateifreigabe": "Settings → File sharing",
     "Container-Host": "Container host", "Dateiserver": "File server", "Spieleserver": "Game servers", "Medienserver": "Media server",
     "Docker und Compose: Dienste in Containern, neben dem Desktop.": "Docker and Compose: services in containers, next to the desktop.",
     "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.": "Samba: share folders on the network, for Windows, macOS and Linux.",
@@ -713,9 +714,9 @@ class Manager:
                 self.put(y, x, line, self.c["dim"])
                 y += 1
             y += 1
-        if r.get("app") and r["state"] == "installed" and y < end - 1:
-            ax = self.put(y, x, "Im Browser: ", self.c["dim"])
-            self.put(y, x + ax, L(f"App {r['app'].capitalize()}", f"the {r['app'].capitalize()} app"), 0, w - ax)
+        if r.get("where") and r["state"] in ("installed", "absent") and y < end - 1:
+            ax = self.put(y, x, L("Im Browser: ", "In the browser: "), self.c["dim"])
+            self.put(y, x + ax, t(r["where"]), 0, w - ax)
             y += 2
         if y < end:
             act = ("⏎ " + t("Entfernen")) if r["state"] == "installed" else ("⏎ " + t("Hinzufügen")) if r["state"] == "absent" else ""

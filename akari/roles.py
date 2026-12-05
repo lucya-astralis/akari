@@ -18,7 +18,19 @@ is the core and the akari command; taking it away marks the core and the
 server's tools as wanted first, so apt's autoremove leaves them.
 
 Roles that are planned but not built yet are listed with soon=True: the
-Server-Manager shows them, greyed, so the idea of the machine is visible."""
+Server-Manager shows them, greyed, so the idea of the machine is visible.
+
+What is a role and what is not: what every server needs to be managed and
+reached, and to use what others offer, is always there and no role (the
+network, the firewall, SSH, network drives, updates, accounts, time). A role
+is a service the machine offers to others, with server software and ports of
+its own, that not every machine needs. Each role shows where it is used, also
+while it is not added (its "where"): a page of Einstellungen when it is a
+setting (Dateifreigabe), its app when it is a workspace of its own (Docker);
+missing, that place has a switch that adds exactly this role. Taking it away
+is the Server-Manager's, which shows all of them. The Desktop role is the one
+exception: it lives only in the Server-Manager, since the interface does not
+switch itself off. A planned role gets its page or app when it is built."""
 
 from __future__ import annotations
 
@@ -39,25 +51,25 @@ ROLES = [
     {"id": "desktop", "name": "Desktop", "icon": "app-window", "meta": "akari-desktop",
      "summary": "Die Oberfläche im Browser: Fenster, Apps und die ganze Verwaltung. Ohne sie verwaltet akari in der Konsole.",
      "packages": ["akari-desktop", "akari-web"], "services": ["akarid.service", "caddy.service"],
-     "ports": ["443/tcp", "80/tcp"], "app": None,
+     "ports": ["443/tcp", "80/tcp"], "app": None, "where": "Server-Manager",
      "remove_note": "Die Oberfläche im Browser verschwindet, auch diese hier, sobald apt fertig ist. Danach: an der Konsole oder per SSH anmelden und akari eingeben. Konten und Dateien bleiben."},
     {"id": "container", "name": "Container-Host", "icon": "app-docker",
      "summary": "Docker und Compose: Dienste in Containern, neben dem Desktop.",
      "packages": ["docker.io", "docker-compose"], "services": ["docker.service", "containerd.service"],
-     "ports": [], "app": "docker",
+     "ports": [], "app": "docker", "where": "App Docker",
      "remove_note": "Docker hält an, alle Container stoppen. Images, Volumes und Container bleiben in /var/lib/docker."},
     {"id": "files", "name": "Dateiserver", "icon": "app-files",
      "summary": "Samba: Ordner im Netz freigeben, für Windows, macOS und Linux.",
      "packages": ["samba", "wsdd2"], "services": ["smbd.service", "nmbd.service", "wsdd2.service"],
-     "ports": ["445/tcp", "139/tcp", "5357/tcp", "3702/udp"], "app": "shares",
+     "ports": ["445/tcp", "139/tcp", "5357/tcp", "3702/udp"], "app": "shares", "where": "Einstellungen → Dateifreigabe",
      "remove_note": "Freigaben sind danach nicht mehr erreichbar. Die Ordner und /etc/samba bleiben."},
-    {"id": "gaming", "name": "Spieleserver", "icon": "app-window", "soon": True,
+    {"id": "gaming", "name": "Spieleserver", "icon": "app-window", "soon": True, "where": "App Spieleserver",
      "summary": "Spieleserver mit einem bewährten Panel (Pelican, Crafty), in Containern."},
-    {"id": "cloudgaming", "name": "Cloud Gaming", "icon": "app-window", "soon": True,
+    {"id": "cloudgaming", "name": "Cloud Gaming", "icon": "app-window", "soon": True, "where": "App Cloud Gaming",
      "summary": "Sunshine und Steam: spielen per Moonlight auf jedem Gerät. Begleitete Einrichtung je nach GPU."},
-    {"id": "media", "name": "Medienserver", "icon": "app-music", "soon": True,
+    {"id": "media", "name": "Medienserver", "icon": "app-music", "soon": True, "where": "Einstellungen → Medienfreigabe",
      "summary": "Jellyfin: Filme, Serien und Musik für alle Geräte im Haus."},
-    {"id": "vpn", "name": "VPN", "icon": "app-window", "soon": True,
+    {"id": "vpn", "name": "VPN", "icon": "app-window", "soon": True, "where": "Einstellungen → VPN",
      "summary": "WireGuard: von unterwegs ins eigene Netz, das Handy per QR-Code."},
 ]
 BY_ID = {r["id"]: r for r in ROLES}

@@ -79,3 +79,12 @@ def test_what_is_not_shared(monkeypatch, share, msg):
     monkeypatch.setattr(accounts, "all", lambda: [])
     with pytest.raises(shares.ShareError, match=msg):
         shares.check(share, [])
+
+
+def test_every_role_says_where_it_is_used():
+    # roles.py: a settings page or an app; the Desktop only in the Server-Manager
+    for r in roles.ROLES:
+        assert r.get("where"), r["id"]
+        assert r["where"].startswith(("Einstellungen → ", "App ", "Server-Manager")), r["where"]
+    assert roles.BY_ID["desktop"]["where"] == "Server-Manager"
+    assert not any(r["id"] == "drives" for r in roles.ROLES)     # network drives are no role: every machine has them
