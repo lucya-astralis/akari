@@ -771,6 +771,8 @@
         set('about-line', `Version ${s.version} · Rechner ${s.hostname}`);
         set('osname', s.os_name || s.os);
         set('version', s.version);
+        // each package has its own version: only what changed goes up in a release
+        set('packages', Object.entries(s.packages || {}).map(([n, v]) => `${n} ${v}`).join(' · '));
         set('os', s.base ? `${s.os} · ${s.base}` : s.os);
         set('kernel', `Kernel ${s.kernel}, vom Rechner darunter`);
         set('home', `${Akari.fmtBytes(s.home_bytes)} in ${s.home}`);

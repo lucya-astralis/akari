@@ -20,22 +20,17 @@ import re
 import time
 from pathlib import Path
 
-VERSION = "1.1.0"
+from . import version
+
+VERSION = version.release() or "0"
 OS_NAME = "Akari OS"
 STARTED = time.time()
 
 
 def installed_version() -> str:
-    """Akari's version as it is on disk. The one version Akari OS has: akarid, the agents, the
-    console and the manager all say this one. After an update it is the new one at once, also
-    in an agent that has run since before it (VERSION is what the running code was)."""
-    try:
-        m = re.search(r'^VERSION = "([^"]+)"', Path(__file__).read_text(encoding="utf-8"), re.M)
-        if m:
-            return m.group(1)
-    except OSError:
-        pass
-    return VERSION
+    """The Akari OS release, as it is on disk now (version.py): after an update the new one at
+    once, also in an agent that has run since before it. VERSION is what it was at start."""
+    return version.release() or VERSION
 
 
 def os_name() -> str:

@@ -14,7 +14,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import config, desktops, display
+from . import config, desktops, display, version
 
 router = APIRouter(prefix="/api")
 PREFS_MAX = 16 * 1024
@@ -117,6 +117,7 @@ def system() -> dict:
     disk = shutil.disk_usage(config.HOME)
     return {
         "version": config.installed_version(),
+        "packages": version.packages(),
         "name": config.NAME,
         "hostname": config.HOSTNAME,
         "os": config.os_name(), "os_name": config.OS_NAME, "base": config.base(),

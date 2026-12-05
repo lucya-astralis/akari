@@ -83,6 +83,20 @@ override_dh_auto_install:
 	install -d $(D)/usr/share/icons
 	cp -r debian/build/Akari $(D)/usr/share/icons/Akari
 
+# Each package carries its own version (debian/versions), not the release's: an
+# update then downloads only what changed. A testing build (+git… on the release
+# in debian/changelog) puts the same suffix on every package.
+SUFFIX := $(shell dpkg-parsechangelog -SVersion | grep -o '+git.*')
+pkgver = $(shell awk '$$1 == "$(1)" { print $$2 }' debian/versions)$(SUFFIX)
+VERSIONS := $(foreach p,akari akari-web akari-server akari-shell akari-desktop,-V$(p):Version=$(call pkgver,$(p)))
+
+override_dh_gencontrol:
+	set -e; for p in $$(dh_listpackages); do \
+	  v=$$(awk -v p=$$p '$$1 == p { print $$2 }' debian/versions); \
+	  [ -n "$$v" ] || { echo "debian/versions: $$p fehlt" >&2; exit 1; }; \
+	  dh_gencontrol -p$$p -- -v$$v$(SUFFIX) $(VERSIONS); \
+	done
+
 override_dh_fixperms:
 	dh_fixperms
 	chmod 440 $(A)/etc/sudoers.d/akari

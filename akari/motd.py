@@ -82,11 +82,13 @@ def _json(path: Path) -> dict:
 
 
 def version() -> str:
-    """config.installed_version(), without importing it (this file stands alone)."""
-    with contextlib.suppress(OSError):
-        m = re.search(r'^VERSION = "([^"]+)"', (HERE / "config.py").read_text(encoding="utf-8"), re.M)
-        if m:
-            return m.group(1)
+    """The Akari OS release (version.py, loaded by its path: this file stands alone)."""
+    import importlib.util
+    with contextlib.suppress(Exception):
+        spec = importlib.util.spec_from_file_location("akari_version", HERE / "version.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.release()
     return ""
 
 

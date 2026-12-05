@@ -113,14 +113,29 @@ def test_right_after_boot_the_console_waits_for_the_network(monkeypatch):
     assert "Ist das Netzwerk verbunden?" in console.text(None)
 
 
-def test_one_version_from_disk_not_os_release(monkeypatch, tmp_path):
-    """What Akari OS says it is: the version on disk (an agent from before an update says the new one), not akari-base's os-release."""
-    from akari import config
-    fake = tmp_path / "config.py"
-    fake.write_text('VERSION = "9.9.9"\n')
-    monkeypatch.setattr(config, "__file__", str(fake))
-    assert config.installed_version() == "9.9.9"
-    assert config.os_name() == "Akari OS 9.9.9"
+def test_the_release_is_the_newest_package(monkeypatch, tmp_path):
+    """Each package has its own version and goes up only when it changed: the machine is at the
+    newest of them, read from dpkg each time (an agent from before an update says the new one)."""
+    from akari import config, version
+    status = tmp_path / "status"
+    stanza = "Package: {}\nStatus: {}\nVersion: {}\n"
+    status.write_text("\n".join([stanza.format("akari", "install ok installed", "1.2.10"), stanza.format("akari-shell", "install ok installed", "1.2.9"),
+                                  stanza.format("akari-web", "deinstall ok config-files", "9.0.0"), stanza.format("akarix", "install ok installed", "7.0"),
+                                  stanza.format("bash", "install ok installed", "5.2")]))
+    monkeypatch.setattr(version, "STATUS", status)
+    monkeypatch.setattr(version, "SOURCE", tmp_path / "nope")
+    monkeypatch.setattr(version, "_cache", None)
+    assert version.packages() == {"akari": "1.2.10", "akari-shell": "1.2.9"}
+    assert config.installed_version() == "1.2.10" and config.os_name() == "Akari OS 1.2.10"
+    assert version.key("1.3.0+git20261205.abc") > version.key("1.3.0") > version.key("1.2.10")
+
+
+def test_from_a_checkout_the_release_is_the_changelog(monkeypatch, tmp_path):
+    from akari import version
+    log = tmp_path / "changelog"
+    log.write_text("akari (2.0.1) trixie; urgency=medium\n")
+    monkeypatch.setattr(version, "SOURCE", log)
+    assert version.release() == "2.0.1"
 
 
 def test_a_network_setting_is_checked_and_written(monkeypatch, tmp_path):

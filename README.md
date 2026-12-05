@@ -33,6 +33,21 @@ braucht es nicht.
 | `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
 | `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba) | wählbar |
 
+### Versionen
+
+Jedes Paket hat seine eigene Version (`debian/versions`) und steigt nur in
+einem Release, das etwas in ihm geändert hat; ein Update lädt also nur, was
+sich geändert hat. Das Release selbst ist die Version in `debian/changelog`;
+ein Rechner steht auf der neuesten seiner Akari-Pakete (Einstellungen →
+Allgemein zeigt sie und jedes Paket). Vor einem Release sagt
+
+```bash
+tools/release.py 1.2.3 --dry
+```
+
+welche Pakete steigen (nach den Dateien seit dem letzten Tag `v*`, Tabelle
+`OWNERS` im Skript); ohne `--dry` schreibt es `debian/versions`.
+
 ## akari in der Konsole
 
 ```

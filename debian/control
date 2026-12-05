@@ -34,7 +34,7 @@ Description: your own server on Debian, managed in the browser or with akari
 Package: akari-web
 Architecture: all
 Depends: ${misc:Depends},
-         akari (= ${binary:Version}),
+         akari (>= ${akari:Version}),
          python3-fastapi,
          python3-uvicorn,
          python3-websockets (>= 15),
@@ -61,10 +61,10 @@ Description: Akari OS in the browser: akarid, the sign-in and the desktop
 Package: akari-desktop
 Architecture: all
 Depends: ${misc:Depends},
-         akari (= ${binary:Version}),
-         akari-web (= ${binary:Version}),
-         akari-shell (>= ${source:Version}),
-         akari-server (= ${binary:Version}),
+         akari (>= ${akari:Version}),
+         akari-web (>= ${akari-web:Version}),
+         akari-shell (>= ${akari-shell:Version}),
+         akari-server (>= ${akari-server:Version}),
          tigervnc-standalone-server,
          matchbox-window-manager,
          x11-xserver-utils,
