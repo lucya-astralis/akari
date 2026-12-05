@@ -335,14 +335,17 @@ button{ font:inherit; color:inherit }
 /* ---------- files ---------- */
 .fm{ container-type:inline-size; display:grid; grid-template-columns:200px minmax(0,1fr) }
 .fm__side{ display:flex; flex-direction:column; min-height:0; overflow:auto; padding:var(--s-3); background:var(--bg-frame); border-right:var(--hair) solid var(--stroke-2) }
-.fm__side .f-nav{ flex:1 }
+/* the rows keep their height: the free space goes below them, not between them */
+.fm__side .f-nav{ align-content:start; gap:1px }
+.fm__side .f-nav > div{ display:grid; gap:1px }
 .fm__side .f-nav__item{ padding:7px var(--s-3); gap:var(--s-3) }
 .fm__side .f-nav__item span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .fm__side .f-nav__item.is-off{ opacity:.55 }
-.fm__side .f-nav__group{ margin-top:var(--s-4) }
-.fm__side .f-nav__group:first-child{ margin-top:0 }
+.fm__side .f-nav__group{ padding:var(--s-5) var(--s-3) var(--s-1); color:var(--text-ghost) }
+.fm__side .f-nav__group:first-child{ padding-top:var(--s-1) }
+.fm__side .f-nav__group[hidden]{ display:none }
 .fm__badge{ flex:none; color:var(--text-ghost); font-size:var(--fs-200); font-variant-numeric:tabular-nums }
-.fm__df{ display:grid; gap:var(--s-2); padding:var(--s-3) var(--s-2) var(--s-1); color:var(--text-dim); font-size:var(--fs-200) }
+.fm__df{ display:grid; gap:var(--s-2); margin-top:auto; padding:var(--s-4) var(--s-3) var(--s-1); color:var(--text-dim); font-size:var(--fs-200) }
 .fm__df:empty{ display:none }
 .fm__meter{ height:4px; border-radius:2px; background:var(--surface-3); overflow:hidden }
 .fm__meter i{ display:block; height:100%; background:var(--acc); border-radius:inherit }
