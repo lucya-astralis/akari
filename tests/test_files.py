@@ -173,3 +173,12 @@ def test_the_home_typed_as_an_absolute_path_is_the_home(home):
     (home / "Dokumente").mkdir()
     assert files.target(str(home.resolve() / "Dokumente")) == (home / "Dokumente").resolve()
     assert files._rel(files.target(str(home.resolve()))) == ""
+
+
+def test_places_say_how_full_they_are_when_asked(fs):
+    c, home, nas, share = fs
+    plain = {x["name"]: x for x in c.get("/api/fs/places").json()["roots"]}
+    assert "df" not in plain["Fotos"]
+    full = {x["name"]: x for x in c.get("/api/fs/places", params={"df": 1}).json()["roots"]}
+    assert full["Fotos"]["df"]["total"] > 0          # a share's folder is there
+    assert full["NAS"]["df"] is None                 # a drive that is not mounted says nothing

@@ -179,79 +179,145 @@
     Akari.set('weatherPlace', place.slice(0, 80));
     const el = b.closest('.widget'); el.wxAt = 0; weather(el);
   });
+  /* every widget in each of its sizes (SPAN below): small shows the one figure that matters,
+     medium that figure with its detail beside it, large all there is to it. A widget a role
+     brings (roles.py "widgets", `role` here) is in the gallery and on the desktop while the
+     role is on the machine; taken away with it, it comes back with it. */
+  const TICKS = [...Array(60)].map((_, i) => `<line x1="50" y1="4" x2="50" y2="${i % 15 ? i % 5 ? 6.5 : 9 : 11}" transform="rotate(${i * 6} 50 50)"${i % 5 ? ' class="is-min"' : ''}/>`).join('');
+  const MON = (app, sub) => `<button class="w-mon__head" data-open-app="${app}"><b data-v="count">–</b><small data-v="sub">${t(sub)}</small></button>
+    <div class="w-mon__dots" data-dots></div><div class="w-mon__list" data-list></div><small class="w-mon__foot" data-v="foot"></small>`;
+  const SPARK = '<svg class="w-perf__spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path data-area/><path data-line/></svg>';
   const WIDGETS = {
     clock: {
-      title: 'Uhr', icon: 'i-clock', desc: 'Uhrzeit, Datum und das Wetter.', sizes: ['s', 'm'], def: 'm',
-      // the time on the left, the weather on the right (weather.py, Open-Meteo; a click picks the place)
-      html: `<div class="w-clock__now"><time class="w-clock__time"></time><span class="w-clock__date"></span></div>
+      title: 'Uhr', icon: 'i-clock', desc: 'Uhrzeit, Datum und das Wetter.', sizes: ['s', 'm', 'l'], def: 'm',
+      // small: time over date and weather; medium: the time left, the weather right (weather.py, Open-Meteo;
+      // a click picks the place); large: a clock face above both
+      html: `<svg class="w-clock__face" viewBox="0 0 100 100" aria-hidden="true"><circle class="w-clock__dial" cx="50" cy="50" r="48"/>${TICKS}
+          <line class="w-clock__h" x1="50" y1="54" x2="50" y2="27"/><line class="w-clock__m" x1="50" y1="55" x2="50" y2="13"/>
+          <line class="w-clock__s" x1="50" y1="60" x2="50" y2="10"/><circle class="w-clock__pin" cx="50" cy="50" r="2.2"/></svg>
+        <div class="w-clock__now"><time class="w-clock__time"></time><span class="w-clock__date"></span></div>
         <button class="w-wx" data-wx-place hidden><svg class="w-wx__icon" viewBox="0 0 24 24" aria-hidden="true"></svg><b class="w-wx__temp"></b><small class="w-wx__place" translate="no"></small></button>`,
       tick(el) {
-        const d = new Date();
+        const d = new Date(), big = el.dataset.size === 'l';
         $('.w-clock__time', el).textContent = d.toLocaleTimeString(Akari.locale(), { hour: '2-digit', minute: '2-digit' });
-        $('.w-clock__date', el).textContent = d.toLocaleDateString(Akari.locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+        $('.w-clock__date', el).textContent = d.toLocaleDateString(Akari.locale(), big ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+        if (big) {
+          const sec = d.getSeconds(), min = d.getMinutes() + sec / 60, hr = d.getHours() % 12 + min / 60;
+          $('.w-clock__h', el).setAttribute('transform', `rotate(${hr * 30} 50 50)`);
+          $('.w-clock__m', el).setAttribute('transform', `rotate(${min * 6} 50 50)`);
+          $('.w-clock__s', el).setAttribute('transform', `rotate(${sec * 6} 50 50)`);
+        }
         if (!el.wxAt || Date.now() - el.wxAt > 15 * 60e3) { el.wxAt = Date.now(); weather(el); }
       },
     },
     perf: {
       title: 'Auslastung', icon: 'i-pulse', desc: 'Prozessor, Speicher und Netz, live.', sizes: ['s', 'm', 'l'], def: 's',
-      html: `<div class="w-perf__row"><span>CPU</span><b data-v="cpu">–</b></div>
-        <svg class="w-perf__spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path data-line/></svg>
-        <div class="w-perf__row"><span data-l="mem">Speicher</span><b data-v="mem">–</b></div>
-        <div class="f-meter"><b data-m="mem"></b></div>
-        <div class="w-perf__row w-perf__net"><span>↓ <b data-v="rx">–</b></span><span>↑ <b data-v="tx">–</b></span></div>`,
+      // small: CPU and memory; medium: the CPU's curve beside memory and network; large: and swap, load, processes, uptime
+      html: `<div class="w-perf__cpu"><div class="w-perf__row"><span>CPU</span><b data-v="cpu">–</b></div>${SPARK}</div>
+        <div class="w-perf__mem"><div class="w-perf__row"><span>Speicher</span><b data-v="mem">–</b></div><div class="f-meter"><b data-m="mem"></b></div></div>
+        <div class="w-perf__row w-perf__net"><span>↓ <b data-v="rx">–</b></span><span>↑ <b data-v="tx">–</b></span></div>
+        <div class="w-perf__more">
+          <div class="w-perf__row"><span>Swap</span><b data-v="swap">–</b></div>
+          <div class="w-perf__row"><span>Last</span><b data-v="load">–</b></div>
+          <div class="w-perf__row"><span>Prozesse</span><b data-v="procs">–</b></div>
+          <div class="w-perf__row"><span>Läuft seit</span><b data-v="up">–</b></div>
+        </div>`,
     },
     note: {
       title: 'Notiz', icon: 'i-note', desc: 'Ein Zettel für schnelle Notizen.', sizes: ['s', 'm', 'l'], def: 's',
       html: '<textarea class="w-note__text" spellcheck="false" placeholder="Notiz …" aria-label="Notiz" translate="no"></textarea>',
     },
     calendar: {
-      title: 'Kalender', icon: 'i-clock', desc: 'Der Monat auf einen Blick.', sizes: ['s', 'l'], def: 's',
-      html: '<b class="w-cal__title"></b><div class="w-cal__grid"></div>',
+      title: 'Kalender', icon: 'i-clock', desc: 'Der Monat auf einen Blick.', sizes: ['s', 'm', 'l'], def: 's',
+      // small: the month; medium: today, large, beside it; large: the month with its weeks
+      html: `<div class="w-cal__today"><small data-c="dow"></small><b data-c="day"></b><small data-c="mon"></small></div>
+        <div class="w-cal__month"><div class="w-cal__head"><b class="w-cal__title"></b><small class="w-cal__kw" data-c="kw"></small></div><div class="w-cal__grid"></div></div>`,
       tick(el) {
-        const now = new Date(), y = now.getFullYear(), m = now.getMonth(), key = `${y}-${m}-${now.getDate()}`;
+        const now = new Date(), y = now.getFullYear(), m = now.getMonth(), key = `${y}-${m}-${now.getDate()}-${el.dataset.size}`;
         if (el.dataset.day === key) return;
         el.dataset.day = key;
-        $('.w-cal__title', el).textContent = now.toLocaleDateString(Akari.locale(), { month: 'long', year: 'numeric' });
-        const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
-        const dows = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(Akari.locale(), { weekday: 'short' }).slice(0, 2));
-        const cells = dows.map(d => `<span class="is-dow">${d}</span>`);
-        for (let i = 0; i < first; i++) cells.push('<span></span>');
-        for (let d = 1; d <= days; d++) cells.push(`<span${d === now.getDate() ? ' class="is-today"' : ''}>${d}</span>`);
-        $('.w-cal__grid', el).innerHTML = cells.join('');
+        const L = Akari.locale(), big = el.dataset.size === 'l';
+        $('.w-cal__title', el).textContent = now.toLocaleDateString(L, { month: 'long', year: el.dataset.size === 'm' ? undefined : 'numeric' });
+        $('[data-c="dow"]', el).textContent = now.toLocaleDateString(L, { weekday: 'long' });
+        $('[data-c="day"]', el).textContent = now.getDate();
+        $('[data-c="mon"]', el).textContent = now.toLocaleDateString(L, { month: 'long' });
+        // ISO week: the Thursday of this week decides the year
+        const week = d => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); x.setUTCDate(x.getUTCDate() + 3 - (x.getUTCDay() + 6) % 7);
+          return Math.ceil(((x - Date.UTC(x.getUTCFullYear(), 0, 4)) / 864e5 + ((new Date(Date.UTC(x.getUTCFullYear(), 0, 4)).getUTCDay() + 6) % 7) + 1) / 7); };
+        $('[data-c="kw"]', el).textContent = `${t('KW')} ${week(now)}`;
+        const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), prev = new Date(y, m, 0).getDate();
+        const dows = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(L, { weekday: 'short' }).slice(0, 2));
+        const cells = [];
+        for (let i = first - 1; i >= 0; i--) cells.push({ d: prev - i, out: true });
+        for (let d = 1; d <= days; d++) cells.push({ d, today: d === now.getDate() });
+        for (let d = 1; cells.length % 7; d++) cells.push({ d, out: true });
+        const rows = [];
+        for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+        const kw = i => week(new Date(y, m, rows[i].find(x => !x.out).d));     // every row holds a day of this month
+        $('.w-cal__grid', el).classList.toggle('has-kw', big);
+        $('.w-cal__grid', el).innerHTML = (big ? '<span class="is-dow"></span>' : '') + dows.map(d => `<span class="is-dow">${d}</span>`).join('')
+          + rows.map((r, i) => (big ? `<span class="is-kw">${kw(i)}</span>` : '') + r.map(c => `<span${c.today ? ' class="is-today"' : c.out ? ' class="is-out"' : ''}>${c.d}</span>`).join('')).join('');
       },
     },
     storage: {
-      title: 'Speicherplatz', icon: 'i-drive', desc: 'Wie voll Home und Datenträger sind.', sizes: ['s', 'm'], def: 's',
-      html: `<div class="w-perf__row"><span>Home</span><b data-v="home">–</b></div>
-        <div class="w-perf__row"><span>Datenträger</span><b data-v="disk">–</b></div>
-        <div class="f-meter"><b data-m="disk"></b></div>`,
+      title: 'Speicherplatz', icon: 'i-drive', desc: 'Wie voll Home, Datenträger und Netzlaufwerke sind.', sizes: ['s', 'm', 'l'], def: 's',
+      // small: the disk and the home; medium: with what is free; large: the network drives and shares below
+      html: `<div class="w-sto__disk"><div class="w-perf__row"><span>Datenträger</span><b data-v="disk">–</b></div><div class="f-meter"><b data-m="disk"></b></div>
+          <small class="w-sto__free" data-v="free"></small></div>
+        <div class="w-perf__row w-sto__home"><span>Home</span><b data-v="home">–</b></div>
+        <div class="w-sto__places" data-list></div>`,
     },
   };
   // the machine as a server: refreshed every ten seconds while they are on the desktop (pollMon)
   Object.assign(WIDGETS, {
     server: {
-      title: 'Server', icon: 'i-cpu', desc: 'Last, Laufzeit, Speicher, Platte, Updates und Dienste.', sizes: ['m', 'l'], def: 'l',
-      html: `<div class="w-perf__row"><span>${t('Last')}</span><b data-v="load">–</b></div>
-        <div class="w-perf__row"><span>${t('Läuft seit')}</span><b data-v="up">–</b></div>
-        <div class="w-perf__row"><span>${t('Speicher')}</span><b data-v="mem">–</b></div><div class="f-meter"><b data-m="mem"></b></div>
-        <div class="w-perf__row"><span>${t('Platte')}</span><b data-v="disk">–</b></div><div class="f-meter"><b data-m="disk"></b></div>
-        <button class="w-mon__row" data-open-app="settings" data-args='{"page":"updates"}'><span>${t('Updates')}</span><b data-v="updates">–</b></button>
-        <button class="w-mon__row" data-open-app="services"><span>${t('Dienste')}</span><b data-v="failed">–</b></button>`,
-    },
-    containers: {
-      title: 'Container', icon: 'i-box', desc: 'Was in Docker läuft, mit Zustand.', sizes: ['s', 'm', 'l'], def: 'm', admin: true,
-      html: `<button class="w-mon__head" data-open-app="docker"><b data-v="count">–</b><small>${t('Container laufen')}</small></button><div class="w-mon__list" data-list></div>`,
+      title: 'Server', icon: 'i-cpu', desc: 'Zustand, Last, Laufzeit, Speicher, Platte, Updates und Dienste.', sizes: ['s', 'm', 'l'], def: 'l', server: true,
+      // small: how it is, the load, how long it runs; medium: the figures in two columns; large: all, with the load's curve
+      html: `<button class="w-mon__head w-srv__health" data-open-app="services"><b data-v="health">–</b><small data-v="host" translate="no"></small></button>
+        <div class="w-perf__row w-srv__load"><span>${t('Last')}</span><b data-v="load">–</b></div>
+        <div class="w-srv__spark">${SPARK}</div>
+        <div class="w-perf__row w-srv__up"><span>${t('Läuft seit')}</span><b data-v="up">–</b></div>
+        <div class="w-srv__res"><div class="w-perf__row"><span>${t('Speicher')}</span><b data-v="mem">–</b></div><div class="f-meter"><b data-m="mem"></b></div></div>
+        <div class="w-srv__res"><div class="w-perf__row"><span>${t('Platte')}</span><b data-v="disk">–</b></div><div class="f-meter"><b data-m="disk"></b></div></div>
+        <button class="w-mon__row w-srv__st" data-open-app="settings" data-args='{"page":"updates"}'><span>${t('Updates')}</span><b data-v="updates">–</b></button>
+        <button class="w-mon__row w-srv__st" data-open-app="services"><span>${t('Dienste')}</span><b data-v="failed">–</b></button>`,
     },
     roles: {
-      title: 'Rollen', icon: 'i-box', desc: 'Welche Rollen der Rechner hat, und ob ihre Dienste laufen.', sizes: ['s', 'm', 'l'], def: 'm',
-      html: `<button class="w-mon__head" data-open-app="roles"><b data-v="count">–</b><small>${t('Rollen auf diesem Rechner')}</small></button><div class="w-mon__list" data-list></div>`,
+      title: 'Rollen', icon: 'i-box', desc: 'Welche Rollen der Rechner hat, und ob ihre Dienste laufen.', sizes: ['s', 'm', 'l'], def: 'm', server: true,
+      html: MON('roles', 'Rollen auf diesem Rechner'),
     },
     services: {
-      title: 'Dienste', icon: 'i-list', desc: 'Fehlgeschlagene Dienste, oder dass alles läuft.', sizes: ['s', 'm'], def: 's', admin: true,
-      html: `<button class="w-mon__head" data-open-app="services"><b data-v="state">–</b><small data-v="sub"></small></button><div class="w-mon__list" data-list></div>`,
+      title: 'Dienste', icon: 'i-list', desc: 'Fehlgeschlagene Dienste, oder dass alles läuft.', sizes: ['s', 'm', 'l'], def: 's', admin: true, server: true,
+      html: MON('services', ''),
+    },
+    // brought by roles (roles.py "widgets")
+    containers: {
+      title: 'Container', icon: 'i-box', desc: 'Was in Docker läuft, mit Zustand.', sizes: ['s', 'm', 'l'], def: 'm', admin: true, role: 'container',
+      html: MON('docker', 'Container laufen'),
+    },
+    shares: {
+      title: 'Freigaben', icon: 'i-drive', desc: 'Die Freigaben im Netz, wer gerade verbunden ist und wie voll sie sind.', sizes: ['s', 'm', 'l'], def: 'm', admin: true, role: 'files',
+      html: MON('shares', 'Verbindungen'),
     },
   });
-  const allowed = id => WIDGETS[id] && (!WIDGETS[id].admin || Akari.me?.admin);
+  /* which roles are here (/api/roles), for the widgets they bring: asked at the start, every two
+     minutes, and every few seconds while one is being added */
+  let roleInfo = null, rolesT;
+  const roleOf = id => (roleInfo?.roles || []).find(r => (r.widgets || []).includes(id)) || (roleInfo?.roles || []).find(r => r.id === WIDGETS[id]?.role);
+  const roleHere = id => roleOf(id)?.state === 'installed';
+  const loadRoles = async () => {
+    clearTimeout(rolesT);
+    if (!Akari.me?.admin) { roleInfo = { roles: [] }; return; }
+    const r = await Akari.api('/api/roles', { quiet: true }).catch(() => null);
+    if (r) setRoles(r);
+    rolesT = setTimeout(loadRoles, (roleInfo?.roles || []).some(x => x.state === 'adding' || x.state === 'removing') ? 3000 : 120e3);
+  };
+  const setRoles = r => {
+    const was = JSON.stringify((roleInfo?.roles || []).map(x => [x.id, x.state]));
+    roleInfo = r;
+    if (JSON.stringify(r.roles.map(x => [x.id, x.state])) !== was) { renderWidgets(); Akari.emit('desk:roles'); }
+  };
+  const allowed = id => { const w = WIDGETS[id]; return !!w && (!w.admin || Akari.me?.admin) && (!w.role || roleHere(id)); };
   // what the desktop starts with: for an account that manages, the server at a glance; for the others the clock and the load
   const DEFAULT_ON_ADMIN = ['server', 'roles', 'services', 'clock'];
   const DEFAULT_ON_USER = ['clock', 'perf'];
@@ -303,7 +369,8 @@
   const addWidget = id => {
     if (enabled().includes(id)) return;
     // a new widget goes under the lowest one in the left column, or top left
-    Akari.set('widgetsOn', [...enabled(), id]);      // wCells finds it the nearest free place
+    const all = Array.isArray(Akari.prefs.widgetsOn) ? Akari.prefs.widgetsOn : enabled();
+    Akari.set('widgetsOn', [...all.filter(x => x !== id), id]);      // wCells finds it the nearest free place
     if (Akari.prefs.widgets === false) Akari.set('widgets', true);
   };
   const setWidgetSize = (id, sz) => {
@@ -313,7 +380,7 @@
   const saveWidgetCells = cells => { const l = structuredClone(layout()); l.widgets = { ...cells }; saveLayout(l); };
   const removeWidget = id => {
     const el = $(`.widget[data-w="${id}"]`, host);
-    const go = () => Akari.set('widgetsOn', enabled().filter(x => x !== id));
+    const go = () => Akari.set('widgetsOn', (Array.isArray(Akari.prefs.widgetsOn) ? Akari.prefs.widgetsOn : enabled()).filter(x => x !== id));
     if (!el || Akari.prefs.motion) return go();
     el.classList.add('is-leaving');
     el.addEventListener('animationend', go, { once: true });
@@ -343,6 +410,7 @@
         }
       }
       const sz = sizeOf(id), [cw, ch] = SPAN[sz];
+      if (el.dataset.size !== sz) { delete el.dataset.at; delete el.dataset.pat; delete el.dataset.day; }     // a new size asks again for what it shows
       el.dataset.size = sz;
       el.style.width = `${px(cw)}px`; el.style.height = `${px(ch)}px`;
     }
@@ -364,6 +432,19 @@
   };
   setInterval(tickWidgets, 1000);
 
+  // a curve over a history, 0 … top, as the spark's line and the area under it
+  const spark = (el, hist, top = 100) => {
+    if (!el) return;
+    const pts = hist.map((v, i) => [(i / 39 * 100).toFixed(1), (30 - Math.min(v, top) / top * 28 - 1).toFixed(1)]);
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join('');
+    $('[data-line]', el).setAttribute('d', line);
+    $('[data-area]', el).setAttribute('d', pts.length ? `${line}L${pts.at(-1)[0]},30L0,30Z` : '');
+  };
+  const LIMIT = { s: 0, m: 5, l: 9 };      // large: under the number and above the line below, nine rows fit
+  const lim = el => LIMIT[el.dataset.size] ?? 4;
+  const dots = (el, classes) => { $('[data-dots]', el).innerHTML = classes.slice(0, 24).map(c => `<i class="dk__dot ${c}"></i>`).join(''); };
+  const meter = (used, total) => `<div class="f-meter"><b style="--v:${pct(used, total)}"></b></div>`;
+
   let perfT;
   const pollPerf = async () => {
     clearTimeout(perfT);
@@ -373,27 +454,47 @@
       const s = await Akari.api('/api/stats', { quiet: true });
       if (st) {
         $('[data-v="disk"]', st).textContent = pair(s.disk.used, s.disk.total);
-        $('[data-m="disk"]', st).style.setProperty('--v', `${(s.disk.used / s.disk.total * 100).toFixed(1)}%`);
+        $('[data-m="disk"]', st).style.setProperty('--v', pct(s.disk.used, s.disk.total));
+        $('[data-v="free"]', st).textContent = `${Akari.fmtBytes(s.disk.total - s.disk.used)} ${t('frei')}`;
         // the home's own size takes a walk through it: once a minute is enough
         if (!st.dataset.at || Date.now() - st.dataset.at > 60000) {
           st.dataset.at = Date.now();
           Akari.api('/api/system', { quiet: true }).then(sys => { $('[data-v="home"]', st).textContent = Akari.fmtBytes(sys.home_bytes); }).catch(() => {});
         }
+        // large: the network drives and shares, each as full as it is
+        if (st.dataset.size === 'l' && (!st.dataset.pat || Date.now() - st.dataset.pat > 60000)) {
+          st.dataset.pat = Date.now();
+          Akari.api('/api/fs/places?df=1', { quiet: true }).then(p => {
+            const rows = (p.roots || []).slice(0, 4);
+            $('[data-list]', st).innerHTML = rows.map(r => {
+              const d = r.df, used = d ? d.total - d.free : 0;
+              return `<div class="w-sto__place"><div class="w-perf__row"><span><i class="dk__dot ${r.on ? 'is-ok' : ''}"></i><span translate="no">${escHtml(r.name)}</span></span>
+                <b>${d ? pair(used, d.total) : escHtml(t(r.on ? '–' : 'nicht verbunden'))}</b></div>${d ? meter(used, d.total) : ''}</div>`;
+            }).join('') || `<p class="w-mon__none">${t('Keine Netzlaufwerke und Freigaben. In Einstellungen → Netzlaufwerke lassen sich welche verbinden.')}</p>`;
+          }).catch(() => {});
+        }
       }
       if (!el) { perfT = setTimeout(pollPerf, 5000); return; }
       cpuHist.push(s.cpu); if (cpuHist.length > 40) cpuHist.shift();
       $('[data-v="cpu"]', el).textContent = `${Math.round(s.cpu)} %`;
-      $('[data-line]', el).setAttribute('d', cpuHist.map((v, i) => `${i ? 'L' : 'M'}${(i / 39 * 100).toFixed(1)},${(30 - v / 100 * 28 - 1).toFixed(1)}`).join(''));
+      spark($('.w-perf__spark', el), cpuHist);
       $('[data-v="mem"]', el).textContent = `${Math.round(s.mem.used / s.mem.total * 100)} %`;
-      $('[data-m="mem"]', el).style.setProperty('--v', `${(s.mem.used / s.mem.total * 100).toFixed(1)}%`);
+      $('[data-m="mem"]', el).style.setProperty('--v', pct(s.mem.used, s.mem.total));
       $('[data-v="rx"]', el).textContent = `${Akari.fmtBytes(s.net.rx)}/s`;
       $('[data-v="tx"]', el).textContent = `${Akari.fmtBytes(s.net.tx)}/s`;
+      if (el.dataset.size === 'l') {
+        $('[data-v="swap"]', el).textContent = s.mem.swap_total ? `${Math.round(s.mem.swap_used / s.mem.swap_total * 100)} %` : t('keiner');
+        $('[data-v="load"]', el).textContent = s.load ? s.load[0].toLocaleString(Akari.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–';     // the last minute: three do not fit
+        $('[data-v="procs"]', el).textContent = s.procs ?? '–';
+        $('[data-v="up"]', el).textContent = s.uptime != null ? ago(s.uptime) : '–';
+      }
     } catch {}
     perfT = setTimeout(pollPerf, 2000);
   };
 
   /* the server widgets: one round of questions for all of them */
   let monT;
+  const loadHist = [];
   const ago = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
     return d ? `${d} ${t(d === 1 ? 'Tag' : 'Tage')}, ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
   const pct = (u, tot) => `${(u / tot * 100).toFixed(1)}%`;
@@ -402,32 +503,45 @@
     const k = total / Number(String(n).replace(/[^\d,.]/g, '').replace(',', '.')) || 1;
     return `${(used / k).toLocaleString(Akari.locale(), { maximumFractionDigits: 1 })} / ${n} ${unit}`;
   };
+  const item = (dot, name, note, attrs = '') => `<${attrs ? 'button' : 'div'} class="w-mon__item" ${attrs}><i class="dk__dot ${dot}"></i><span translate="no">${escHtml(name)}</span><small>${escHtml(note)}</small></${attrs ? 'button' : 'div'}>`;
+  const none = text => `<p class="w-mon__none">${t(text)}</p>`;
   const pollMon = async () => {
     clearTimeout(monT);
-    const sv = $('.widget--server', host), ct = $('.widget--containers', host), se = $('.widget--services', host), ro = $('.widget--roles', host);
-    if ((!sv && !ct && !se && !ro) || host.hidden || document.hidden) { monT = setTimeout(pollMon, 10000); return; }
-    const [sum, dk, list, rl] = await Promise.all([
-      sv || se ? Akari.api('/api/host/summary', { quiet: true }).catch(() => null) : null,
+    const sv = $('.widget--server', host), ct = $('.widget--containers', host), se = $('.widget--services', host), ro = $('.widget--roles', host), sh = $('.widget--shares', host);
+    if ((!sv && !ct && !se && !ro && !sh) || host.hidden || document.hidden) { monT = setTimeout(pollMon, 10000); return; }
+    const [sum, dk, list, rl, sl] = await Promise.all([
+      sv ? Akari.api('/api/host/summary', { quiet: true }).catch(() => null) : null,
       ct ? Akari.api('/api/docker', { quiet: true }).catch(() => null) : null,
       se ? Akari.api('/api/services', { quiet: true }).catch(() => null) : null,
       ro ? Akari.api('/api/roles', { quiet: true }).catch(() => null) : null,
+      sh ? Akari.api('/api/shares/live', { quiet: true }).catch(() => null) : null,
     ]);
+    if (rl) setRoles(rl);
     if (ro && rl) {
       // the roles that are here, each with a dot for its services: all running, one failed, or on the way
       const here = rl.roles.filter(r => r.state === 'installed' || r.state === 'adding' || r.state === 'removing');
-      $('[data-v="count"]', ro).textContent = here.length;
       const dot = r => r.state !== 'installed' ? 'is-warn' : (r.services || []).some(x => x.active === 'failed') ? 'is-err'
         : (r.services || []).every(x => x.active === 'active') ? 'is-ok' : 'is-warn';
-      $('[data-list]', ro).innerHTML = here.slice(0, { s: 0, m: 3, l: 8 }[ro.dataset.size] ?? 3).map(r =>
-        `<div class="w-mon__item"><i class="dk__dot ${dot(r)}"></i><span>${escHtml(t(r.name))}</span><small>${escHtml(r.state === 'installed' ? (r.ports || []).slice(0, 2).join(' ') : t(r.state === 'adding' ? 'wird hinzugefügt …' : 'wird entfernt …'))}</small></div>`).join('')
-        || `<p class="w-mon__none">${t('Noch keine. Im Server-Manager lassen sich welche hinzufügen.')}</p>`;
+      $('[data-v="count"]', ro).textContent = here.length;
+      $('[data-v="sub"]', ro).textContent = t(here.length === 1 ? 'Rolle auf diesem Rechner' : 'Rollen auf diesem Rechner');
+      dots(ro, here.map(dot));
+      $('[data-list]', ro).innerHTML = here.slice(0, lim(ro)).map(r => item(dot(r), t(r.name),
+        r.state === 'installed' ? (r.ports || []).slice(0, ro.dataset.size === 'l' ? 3 : 1).join(' ') : t(r.state === 'adding' ? 'wird hinzugefügt …' : 'wird entfernt …'))).join('')
+        || none('Noch keine. Im Server-Manager lassen sich welche hinzufügen.');
+      const units = here.flatMap(r => r.services || []), bad = units.filter(x => x.active === 'failed').length;
+      $('[data-v="foot"]', ro).textContent = units.length ? `${units.length} ${t('Dienste')}, ${bad ? `${bad} ${t('fehlgeschlagen')}` : t('alle laufen')}` : '';
     }
     if (sv && sum) {
+      const u = sum.updates, f = Array.isArray(sum.failed) ? sum.failed.length : sum.failed;
+      const he = $('[data-v="health"]', sv);
+      he.textContent = f ? `${f} ${t(f === 1 ? 'Dienst fehlgeschlagen' : 'Dienste fehlgeschlagen')}` : u ? `${u} ${t(u === 1 ? 'Update' : 'Updates')}` : t('Alles in Ordnung');
+      he.className = f ? 'is-err' : u ? 'is-warn' : 'is-ok';
+      $('[data-v="host"]', sv).textContent = Akari.system?.hostname || '';
       $('[data-v="load"]', sv).textContent = sum.load ? `${sum.load[0].toLocaleString(Akari.locale(), { maximumFractionDigits: 2 })} · ${sum.cores} ${t(sum.cores === 1 ? 'Kern' : 'Kerne')}` : '–';
+      if (sum.load) { loadHist.push(sum.load[0] / (sum.cores || 1) * 100); if (loadHist.length > 40) loadHist.shift(); spark($('.w-perf__spark', sv), loadHist, Math.max(100, ...loadHist)); }
       $('[data-v="up"]', sv).textContent = sum.uptime != null ? ago(sum.uptime) : '–';
       if (sum.mem) { $('[data-v="mem"]', sv).textContent = pair(sum.mem.used, sum.mem.total); $('[data-m="mem"]', sv).style.setProperty('--v', pct(sum.mem.used, sum.mem.total)); }
       if (sum.disk) { $('[data-v="disk"]', sv).textContent = pair(sum.disk.used, sum.disk.total); $('[data-m="disk"]', sv).style.setProperty('--v', pct(sum.disk.used, sum.disk.total)); }
-      const u = sum.updates, f = Array.isArray(sum.failed) ? sum.failed.length : sum.failed;
       const ue = $('[data-v="updates"]', sv); ue.textContent = u == null ? '–' : u ? `${u} ${t('verfügbar')}` : t('aktuell'); ue.className = u ? 'is-warn' : u === 0 ? 'is-ok' : '';
       const fe = $('[data-v="failed"]', sv); fe.textContent = f == null ? '–' : f ? `${f} ${t('fehlgeschlagen')}` : t('alle laufen'); fe.className = f ? 'is-err' : f === 0 ? 'is-ok' : '';
     }
@@ -435,20 +549,49 @@
       const rows = dk?.containers_list;
       if (!dk || !dk.running) {
         $('[data-v="count"]', ct).textContent = '–';
-        $('[data-list]', ct).innerHTML = `<p class="w-mon__none">${t(dk && !dk.installed ? 'Docker ist nicht eingerichtet.' : 'Docker antwortet nicht.')}</p>`;
+        dots(ct, []);
+        $('[data-list]', ct).innerHTML = none(dk && !dk.installed ? 'Docker ist nicht eingerichtet.' : 'Docker antwortet nicht.');
+        $('[data-v="foot"]', ct).textContent = '';
       } else {
-        const on = rows.filter(c => c.state === 'running').length;
-        $('[data-v="count"]', ct).textContent = `${on} / ${rows.length}`;
-        $('[data-list]', ct).innerHTML = rows.slice(0, { s: 0, m: 3, l: 9 }[ct.dataset.size] ?? 3).map(c => `<div class="w-mon__item"><i class="dk__dot ${c.state === 'running' ? 'is-ok' : c.state === 'restarting' || c.state === 'paused' ? 'is-warn' : c.state === 'dead' ? 'is-err' : ''}"></i><span translate="no">${escHtml(c.name)}</span><small>${escHtml(c.status.replace(/ \(.*\)$/, ''))}</small></div>`).join('')
-          || `<p class="w-mon__none">${t('Noch keine Container.')}</p>`;
+        const state = c => c.state === 'running' ? 'is-ok' : c.state === 'restarting' || c.state === 'paused' ? 'is-warn' : c.state === 'dead' || /Exited \([1-9]/.test(c.status) ? 'is-err' : '';
+        const order = [...rows].sort((a, b) => (b.state === 'running') - (a.state === 'running'));
+        $('[data-v="count"]', ct).textContent = `${rows.filter(c => c.state === 'running').length} / ${rows.length}`;
+        dots(ct, order.map(state));
+        $('[data-list]', ct).innerHTML = order.slice(0, lim(ct)).map(c => item(state(c), c.name, c.status.replace(/ \(.*\)$/, ''))).join('') || none('Noch keine Container.');
+        $('[data-v="foot"]', ct).textContent = `${dk.images} ${t(dk.images === 1 ? 'Image' : 'Images')}${dk.version ? ` · Docker ${dk.version}` : ''}`;
       }
     }
     if (se && list) {
       const failed = list.services.filter(x => x.active === 'failed'), running = list.services.filter(x => x.active === 'active' && x.sub === 'running').length;
-      $('[data-v="state"]', se).textContent = failed.length ? `${failed.length} ${t('fehlgeschlagen')}` : t('Alles in Ordnung');
-      $('[data-v="state"]', se).className = failed.length ? 'is-err' : 'is-ok';
+      const st = $('[data-v="count"]', se);
+      st.textContent = failed.length ? `${failed.length} ${t('fehlgeschlagen')}` : t('Alles in Ordnung');
+      st.className = failed.length ? 'is-err' : 'is-ok';
       $('[data-v="sub"]', se).textContent = `${running} ${t('Dienste laufen')}`;
-      $('[data-list]', se).innerHTML = failed.slice(0, { s: 0, m: 3, l: 8 }[se.dataset.size] ?? 3).map(x => `<button class="w-mon__item" data-open-app="services" data-args='${escHtml(JSON.stringify({ service: x.name }))}'><i class="dk__dot is-err"></i><span translate="no">${escHtml(x.name.replace(/\.service$/, ''))}</span></button>`).join('');
+      dots(se, []);
+      const runs = list.services.filter(x => x.active === 'active' && x.sub === 'running' && !/^(systemd-|getty@|user@|dbus|polkit|rtkit|serial-getty)/.test(x.name));
+      const open = x => `data-open-app="services" data-args='${escHtml(JSON.stringify({ service: x.name }))}'`;
+      $('[data-list]', se).innerHTML = [...failed, ...runs].slice(0, lim(se)).map(x => item(x.active === 'failed' ? 'is-err' : 'is-ok', x.name.replace(/\.service$/, ''),
+        se.dataset.size === 'l' ? x.description || '' : '', open(x))).join('') || none('Kein Dienst läuft.');
+      $('[data-v="foot"]', se).textContent = `${list.services.length} ${t('Dienste insgesamt')}`;
+    }
+    if (sh) {
+      if (!sl || !sl.installed) {
+        $('[data-v="count"]', sh).textContent = '–';
+        dots(sh, []);
+        $('[data-list]', sh).innerHTML = none(sl ? 'Der Dateiserver ist nicht eingerichtet.' : 'Der Dateiserver antwortet nicht.');
+        $('[data-v="foot"]', sh).textContent = '';
+      } else {
+        const n = sl.sessions.length, k = sl.shares.length;
+        $('[data-v="count"]', sh).textContent = n;
+        $('[data-v="sub"]', sh).textContent = `${t(n === 1 ? 'Verbindung' : 'Verbindungen')} · ${k} ${t(k === 1 ? 'Freigabe' : 'Freigaben')}`;
+        dots(sh, sl.shares.map(x => x.users ? 'is-ok' : ''));
+        const big = sh.dataset.size === 'l';
+        const shares = sl.shares.slice(0, big ? 5 : lim(sh)).map(x => item(x.users ? 'is-ok' : '', x.name,
+          x.users ? `${x.users} ${t('verbunden')}` : x.df ? `${Akari.fmtBytes(x.df.free)} ${t('frei')}` : '–', `data-open-app="shares"`)).join('');
+        const who = big && n ? `<b class="w-mon__sub">${t('Verbunden')}</b>` + sl.sessions.slice(0, 4).map(x => item('is-ok', !x.user || x.user === 'nobody' ? t('Gast') : x.user, x.machine)).join('') : '';
+        $('[data-list]', sh).innerHTML = (shares || none('Noch keine Freigaben. In Einstellungen → Dateifreigabe lassen sich Ordner freigeben.')) + who;
+        $('[data-v="foot"]', sh).textContent = sl.open_files ? `${sl.open_files} ${t(sl.open_files === 1 ? 'Datei offen' : 'Dateien offen')}` : t('Keine Dateien offen');
+      }
     }
     monT = setTimeout(pollMon, 10000);
   };
@@ -532,21 +675,44 @@
   });
 
   Akari.register('widgets', {
-    title: 'Widgets', icon: 'i-pulse', size: [620, 520], order: 96, dock: false, launch: false, center: true,
+    title: 'Widgets', icon: 'i-pulse', size: [660, 560], order: 96, dock: false, launch: false, center: true,
     create(win) {
       win.body.classList.add('wg');
+      const card = (id, w) => {
+        const on = enabled().includes(id), role = w.role ? roleOf(id) : null, away = role && role.state !== 'installed';
+        const act = !away ? `<button class="f-btn f-btn--sm ${on ? '' : 'f-btn--primary'}" data-wg="${id}">${t(on ? 'Entfernen' : 'Hinzufügen')}</button>`
+          : role.state === 'adding' ? `<span class="f-badge f-badge--warn">${t('wird hinzugefügt …')}</span>`
+          : role.state === 'removing' ? `<span class="f-badge">${t('wird entfernt …')}</span>`
+          : `<button class="f-btn f-btn--sm" data-wg-role="${escHtml(role.id)}">${t('Rolle hinzufügen')}</button>`;
+        return `<div class="wg__card${on && !away ? ' is-on' : ''}${away ? ' is-away' : ''}"><span class="wg__icon"><svg><use href="#${w.icon || 'i-pulse'}"/></svg></span>
+          <span class="wg__txt"><b>${escHtml(t(w.title))}</b><small>${escHtml(t(w.desc || ''))}</small>
+            ${role ? `<small class="wg__role">${away ? t('Kommt mit der Rolle') : t('Von der Rolle')} ${escHtml(t(role.name))}</small>` : ''}
+            <span class="wg__sizes">${w.sizes.map(sz => `<i class="wg__size wg__size--${sz}" title="${t({ s: 'Klein', m: 'Mittel', l: 'Groß' }[sz])}"></i>`).join('')}</span></span>
+          ${act}</div>`;
+      };
       const draw = () => {
-        const on = enabled();
-        win.body.innerHTML = `<header class="wg__head"><h2 class="f-h2">${t('Widgets')}</h2><p class="f-dim">${t('Auf den Schreibtisch, was du im Blick haben willst. Verschieben mit der Maus, entfernen mit dem ×.')}</p></header>
-          <div class="wg__grid">${Object.entries(WIDGETS).filter(([id]) => allowed(id)).map(([id, w]) => `
-            <div class="wg__card${on.includes(id) ? ' is-on' : ''}"><span class="wg__icon"><svg><use href="#${w.icon || 'i-pulse'}"/></svg></span>
-              <span class="wg__txt"><b>${escHtml(t(w.title))}</b><small>${escHtml(t(w.desc || ''))}</small>
-                <span class="wg__sizes">${w.sizes.map(sz => `<i class="wg__size wg__size--${sz}" title="${t({ s: 'Klein', m: 'Mittel', l: 'Groß' }[sz])}"></i>`).join('')}</span></span>
-              <button class="f-btn f-btn--sm ${on.includes(id) ? '' : 'f-btn--primary'}" data-wg="${id}">${t(on.includes(id) ? 'Entfernen' : 'Hinzufügen')}</button></div>`).join('')}</div>
+        const all = Object.entries(WIDGETS).filter(([, w]) => !w.admin || Akari.me?.admin);
+        const groups = [
+          ['Allgemein', all.filter(([, w]) => !w.server && !w.role)],
+          ['Server', all.filter(([, w]) => w.server)],
+          ['Von Rollen', all.filter(([id, w]) => w.role && roleOf(id))],
+        ].filter(([, list]) => list.length);
+        win.body.innerHTML = `<header class="wg__head"><h2 class="f-h2">${t('Widgets')}</h2><p class="f-dim">${t('Auf den Schreibtisch, was du im Blick haben willst. Verschieben mit der Maus, die Größe im Kontextmenü, entfernen mit dem ×.')}</p></header>
+          ${groups.map(([name, list]) => `<h3 class="wg__group">${t(name)}</h3><div class="wg__grid">${list.map(([id, w]) => card(id, w)).join('')}</div>`).join('')}
           <label class="f-check wg__all"><input type="checkbox" data-wg-show ${Akari.prefs.widgets !== false ? 'checked' : ''}>${t('Widgets auf dem Schreibtisch zeigen')}</label>`;
       };
       draw();
-      win.body.addEventListener('click', e => {
+      win.body.addEventListener('click', async e => {
+        const r = e.target.closest('[data-wg-role]');
+        if (r) {
+          const role = (roleInfo?.roles || []).find(x => x.id === r.dataset.wgRole);
+          if (!role) return;
+          const ok = await Akari.ask({ title: `${t(role.name)}: ${t('Rolle hinzufügen?')}`, text: `${t(role.summary || '')} ${t('apt installiert')}: ${(role.packages || []).join(', ')}.`, ok: t('Hinzufügen') });
+          if (!ok) return;
+          r.disabled = true;
+          try { await Akari.api(`/api/roles/${role.id}`, { method: 'POST', json: { action: 'add' } }); } catch {}
+          return loadRoles();
+        }
         const b = e.target.closest('[data-wg]'); if (!b) return;
         enabled().includes(b.dataset.wg) ? removeWidget(b.dataset.wg) : addWidget(b.dataset.wg);
         setTimeout(draw, 450);
@@ -554,6 +720,8 @@
       win.body.addEventListener('change', e => { if (e.target.matches('[data-wg-show]')) Akari.set('widgets', e.target.checked); });
       const off = () => { if (win.el.isConnected) draw(); };
       Akari.on('prefs', off);
+      Akari.on('desk:roles', off);
+      loadRoles();
       return {};
     },
   });
@@ -567,6 +735,6 @@
   });
   addEventListener('resize', () => { placeIcons(); renderWidgets(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPerf(); });
-  const start = () => { wallpaper(); iconsReady(); renderWidgets(); };
+  const start = () => { wallpaper(); iconsReady(); renderWidgets(); loadRoles(); };
   Akari.ready ? start() : Akari.on('ready', start);
 })();

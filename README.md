@@ -186,6 +186,11 @@ Seiten, die den Rechner ändern, sehen nur Konten, die verwalten.
   als Seite der Einstellungen, wenn sie Einstellungssache ist, sonst in ihrer App.
   Fehlt sie, steht dort ein Schalter, der genau diese Rolle hinzufügt. Entfernt wird
   im Server-Manager, der alle zeigt und bei jeder sagt, wo sie zu finden ist.
+- **Eine Rolle bringt ihre Widgets mit** (`widgets` in `akari/roles.py`): der
+  Container-Host das Widget Container, der Dateiserver das Widget Freigaben (wer
+  gerade verbunden ist, wie voll sie sind). In der Widget-Galerie stehen sie unter
+  „Von Rollen“; fehlt die Rolle, fügt der Knopf dort sie hinzu. Geht die Rolle,
+  verschwindet ihr Widget vom Schreibtisch und kommt mit ihr an seinen Platz zurück.
 
 | Rolle | zu finden |
 |---|---|

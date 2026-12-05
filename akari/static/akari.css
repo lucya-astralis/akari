@@ -1873,7 +1873,7 @@ body{ touch-action:manipulation; -webkit-tap-highlight-color:transparent }
   font-size:var(--fs-200); color:var(--text); text-align:left }
 button.w-mon__item{ cursor:pointer }
 .w-mon__item span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.w-mon__item small{ color:var(--text-ghost); font:400 11px/1 var(--mono); white-space:nowrap }
+.w-mon__item small{ color:var(--text-ghost); font:400 11px/1 var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px }
 .w-mon__none{ margin:0; color:var(--text-dim); font-size:var(--fs-200) }
 
 /* the gallery (desk.js: the Widgets window) */
@@ -1891,51 +1891,143 @@ button.w-mon__item{ cursor:pointer }
 .grp__labelrow{ display:flex; align-items:center; justify-content:space-between; margin-top:var(--s-5) }
 .grp__labelrow .grp__label{ margin:0 }
 
-/* ---------- widgets in fixed sizes (desk.js: s 158×158, m 332×158, l 332×332) ---------- */
+/* ---------- widgets in fixed sizes (desk.js: s 158×158, m 332×158, l 332×332) ----------
+   small: the one figure that matters; medium: that figure, its detail beside it; large: all of it */
 .widget[data-size]{ overflow:hidden; box-sizing:border-box }
 .desk-cell--widget{ border-radius:var(--r-overlay) }
-/* clock: small stacks the weather under the time */
+
+/* clock: small stacks the weather under the time, large has a face above both */
+.w-clock__face{ display:none }
 .widget--clock[data-size="s"]{ flex-direction:column; align-items:flex-start; justify-content:space-between }
 .widget--clock[data-size="s"] .w-clock__time{ font-size:40px }
 .widget--clock[data-size="s"] .w-wx{ grid-template-columns:auto auto auto; justify-items:start; margin:0; padding:0; text-align:left }
 .widget--clock[data-size="s"] .w-wx__temp{ font-size:var(--fs-300) }
 .widget--clock[data-size="s"] .w-wx__icon{ width:20px; height:20px }
 .widget--clock[data-size="s"] .w-wx__place{ grid-column:auto }
-/* load: small without the network, large with a tall curve */
+.widget--clock[data-size="l"]{ display:grid; grid-template-columns:minmax(0, 1fr) auto; grid-template-rows:minmax(0, 1fr) auto; gap:var(--s-3) var(--s-4); align-items:end }
+.widget--clock[data-size="l"] .w-clock__face{ display:block; grid-column:1 / -1; place-self:center; width:196px; height:196px }
+.widget--clock[data-size="l"] .w-clock__time{ font-size:30px }
+.widget--clock[data-size="l"] .w-clock__date{ margin-top:var(--s-1); font-size:var(--fs-200) }
+.w-clock__dial{ fill:light-dark(rgba(0, 0, 0, .03), rgba(255, 255, 255, .04)); stroke:var(--line); stroke-width:.6 }
+.w-clock__face line{ stroke:var(--text-dim); stroke-width:1.3; stroke-linecap:round }
+.w-clock__face line.is-min{ stroke:var(--text-ghost); stroke-width:.5 }
+.w-clock__face .w-clock__h{ stroke:var(--text); stroke-width:3.4 }
+.w-clock__face .w-clock__m{ stroke:var(--text); stroke-width:2.2 }
+.w-clock__face .w-clock__s{ stroke:var(--acc); stroke-width:.9 }
+.w-clock__pin{ fill:var(--acc) }
+
+/* load: small CPU and memory; medium the CPU's curve beside memory and network; large and the rest */
 .widget--perf{ display:grid; align-content:space-between }
+.w-perf__cpu, .w-perf__mem{ display:grid; gap:var(--s-2); min-width:0 }
+.w-perf__more{ display:none }
+.w-perf__spark path[data-area]{ fill:var(--acc-soft); stroke:none }
 .widget--perf[data-size="s"] .w-perf__net{ display:none }
-.widget--perf[data-size="l"] .w-perf__spark{ height:150px }
-/* note: the slip fills the widget */
+.widget--perf[data-size="m"]{ grid-template-columns:minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas:"cpu mem" "cpu net"; column-gap:var(--s-5); align-content:stretch }
+.widget--perf[data-size="m"] .w-perf__cpu{ grid-area:cpu; grid-template-rows:auto minmax(0, 1fr) }
+.widget--perf[data-size="m"] .w-perf__cpu .w-perf__spark{ height:100% }
+.widget--perf[data-size="m"] .w-perf__mem{ grid-area:mem; align-self:start }
+.widget--perf[data-size="m"] .w-perf__net{ grid-area:net; flex-direction:column; align-items:stretch; gap:var(--s-2); align-self:end }
+.widget--perf[data-size="l"] .w-perf__cpu .w-perf__row b{ font-size:22px }
+.widget--perf[data-size="l"] .w-perf__spark{ height:96px }
+.widget--perf[data-size="l"] .w-perf__more{ display:grid; grid-template-columns:1fr 1fr; gap:var(--s-3) var(--s-5); padding-top:var(--s-3); border-top:var(--hair) solid var(--line) }
+.widget--perf[data-size="l"] .w-perf__more .w-perf__row b{ font-size:var(--fs-200) }
+
+/* note: the slip fills the widget, large writes larger */
 .widget--note[data-size] .w-note__text{ height:100%; min-height:0; resize:none }
-/* calendar: small is a compact month */
-.widget--calendar[data-size="s"]{ padding:var(--s-3) }
-.widget--calendar[data-size="s"] .w-cal__title{ font-size:var(--fs-200) }
-.widget--calendar[data-size="s"] .w-cal__grid{ font-size:10px; gap:0 }
-.widget--calendar[data-size="s"] .w-cal__grid span{ padding:1px 0 }
-.widget--calendar[data-size="s"] .w-cal__grid .is-dow{ font-size:9px }
+.widget--note[data-size="l"] .w-note__text{ font-size:var(--fs-400, 17px) }
+
+/* calendar: small the month; medium today beside it; large the month with its weeks */
+.w-cal__today{ display:none }
+.w-cal__month{ display:grid; gap:var(--s-2); align-content:start; min-width:0 }
+.w-cal__head{ display:flex; justify-content:space-between; align-items:baseline; gap:var(--s-2) }
+.w-cal__kw{ display:none; color:var(--text-dim); font:500 var(--fs-200)/1 var(--mono) }
+.w-cal__grid .is-out{ color:var(--text-ghost) }
+.w-cal__grid .is-kw{ padding-right:var(--s-2); color:var(--text-ghost); font:500 var(--fs-100)/inherit var(--mono); align-self:center }
+.w-cal__grid.has-kw{ grid-template-columns:auto repeat(7, 1fr) }
+.widget--calendar[data-size="s"], .widget--calendar[data-size="m"]{ padding:var(--s-3) var(--s-4) }
+.widget--calendar[data-size="s"] .w-cal__month, .widget--calendar[data-size="m"] .w-cal__month{ gap:4px }
+.widget--calendar[data-size="s"] .w-cal__title, .widget--calendar[data-size="m"] .w-cal__title{ font-size:var(--fs-200) }
+.widget--calendar[data-size="s"] .w-cal__grid, .widget--calendar[data-size="m"] .w-cal__grid{ font-size:10px; gap:0 }
+.widget--calendar[data-size="s"] .w-cal__grid span, .widget--calendar[data-size="m"] .w-cal__grid span{ padding:0; line-height:14px }
+.widget--calendar[data-size="s"] .w-cal__grid .is-dow, .widget--calendar[data-size="m"] .w-cal__grid .is-dow{ font-size:9px }
+.widget--calendar[data-size="s"]{ align-content:start }
+.widget--calendar[data-size="m"]{ grid-template-columns:104px minmax(0, 1fr); gap:var(--s-4); align-items:center }
+.widget--calendar[data-size="m"] .w-cal__today{ display:grid; gap:2px; align-content:center; height:100%; border-right:var(--hair) solid var(--line) }
+.w-cal__today [data-c="dow"]{ color:var(--acc); font-size:var(--fs-200); font-weight:600 }
+.w-cal__today b{ font:600 54px/1 var(--sans); letter-spacing:var(--tr-display); font-variant-numeric:tabular-nums }
+.w-cal__today [data-c="mon"]{ color:var(--text-dim); font-size:var(--fs-200) }
+.widget--calendar[data-size="l"] .w-cal__month{ gap:var(--s-3) }
+.widget--calendar[data-size="l"] .w-cal__kw{ display:block }
+.widget--calendar[data-size="l"] .w-cal__title{ font-size:var(--fs-400, 17px) }
 .widget--calendar[data-size="l"] .w-cal__grid{ font-size:var(--fs-300); gap:var(--s-1) }
 .widget--calendar[data-size="l"] .w-cal__grid span{ padding:var(--s-2) 0 }
-/* server: medium is six figures in two columns, large the full rows */
+
+/* storage: small the disk and the home; medium with what is free; large the network drives and shares below */
+.w-sto__disk{ display:grid; gap:var(--s-2) }
+.w-sto__free{ display:none; color:var(--text-dim); font-size:var(--fs-200) }
+.w-sto__places{ display:none }
+.widget--storage[data-size="s"]{ align-content:center }
+.widget--storage[data-size="s"] .w-perf__row b{ font-size:12px }
+.widget--storage[data-size="s"] .w-perf__row{ flex-direction:column; align-items:flex-start; gap:2px }      /* the value under its name: "5,6 / 19,5 GB" is wider than half a small widget */
+.widget--storage[data-size="m"]{ align-content:center; gap:var(--s-4) }
+.widget--storage[data-size="m"] .w-sto__disk .w-perf__row b, .widget--storage[data-size="l"] .w-sto__disk .w-perf__row b{ font-size:20px }
+.widget--storage:is([data-size="m"], [data-size="l"]) .w-sto__free{ display:block }
+.widget--storage[data-size="l"]{ align-content:start; gap:var(--s-4) }
+.widget--storage[data-size="l"] .w-sto__places{ display:grid; gap:var(--s-3); padding-top:var(--s-4); border-top:var(--hair) solid var(--line) }
+.w-sto__place{ display:grid; gap:var(--s-1) }
+.w-sto__place .w-perf__row > span{ display:inline-flex; align-items:center; gap:var(--s-2); min-width:0; color:var(--text) }
+.w-sto__place .w-perf__row > span > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.w-sto__place .w-perf__row b{ font-size:var(--fs-200); white-space:nowrap }
+
+/* server: small how it is; medium six figures in two columns; large all, with the load's curve */
+.w-srv__health, .w-srv__spark{ display:none }
+.w-srv__res{ display:grid; gap:var(--s-2) }
+.w-srv__health b{ font-size:20px; line-height:1.15 }
+.w-srv__spark .w-perf__spark{ height:44px }
+.widget--server[data-size="s"]{ align-content:space-between }
+.widget--server[data-size="s"] .w-srv__health, .widget--server[data-size="l"] .w-srv__health{ display:grid }
+.widget--server[data-size="s"] .w-srv__res, .widget--server[data-size="s"] .w-srv__st{ display:none }
+.widget--server[data-size="s"] .w-perf__row{ flex-direction:column; align-items:flex-start; gap:2px }
+.widget--server[data-size="s"] .w-perf__row b{ font-size:var(--fs-200) }
 .widget--server[data-size="m"]{ grid-template-columns:1fr 1fr; column-gap:var(--s-5); align-content:center }
 .widget--server[data-size="m"] .f-meter{ display:none }
+.widget--server[data-size="m"] :is(.w-perf__row, .w-mon__row) b{ font-size:var(--fs-200); white-space:nowrap }
+.widget--server[data-size="m"] :is(.w-perf__row, .w-mon__row) span{ white-space:nowrap }
 .widget--server[data-size="l"]{ align-content:space-between }
-/* containers and services: small is the number alone */
-.widget--containers[data-size="s"], .widget--services[data-size="s"]{ align-content:center }
-.widget--containers[data-size="s"] .w-mon__head b, .widget--services[data-size="s"] .w-mon__head b{ font-size:34px }
-.widget--containers[data-size="s"] .w-mon__list, .widget--services[data-size="s"] .w-mon__list, .widget--roles[data-size="s"] .w-mon__list{ display:none }
+.widget--server[data-size="l"] .w-srv__spark{ display:block }
+
+/* the lists (roles, services, and what the roles bring: containers, shares):
+   small the number and a dot for each; medium the number beside the list; large the long list and a line below */
+.widget--roles, .widget--services, .widget--containers, .widget--shares{ display:grid; gap:var(--s-2); align-content:start }
+.w-mon__dots{ display:none; flex-wrap:wrap; gap:5px }
+.w-mon__dots:empty{ display:none !important }
+.w-mon__foot{ display:none; color:var(--text-ghost); font:400 11px/1.3 var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.w-mon__foot:empty{ display:none !important }
+.w-mon__sub{ margin-top:var(--s-2); color:var(--text-dim); font-size:var(--fs-100); font-weight:600; text-transform:uppercase; letter-spacing:.06em }
+.widget[data-size="s"]:is(.widget--roles, .widget--services, .widget--containers, .widget--shares){ align-content:center; gap:var(--s-3) }
+.widget[data-size="s"]:is(.widget--roles, .widget--containers, .widget--shares) .w-mon__head b{ font-size:34px }
+.widget[data-size="s"] .w-mon__dots{ display:flex }
+.widget[data-size="s"] .w-mon__list{ display:none }
 /* services, small: the state in words is longer than a number, so it is set smaller and may take two lines */
 .widget--services[data-size="s"] .w-mon__head b{ font-size:22px; line-height:1.15 }
-.widget--roles[data-size="s"]{ align-content:center }
-.widget--roles[data-size="s"] .w-mon__head b{ font-size:34px }
-/* the gallery shows a widget's sizes as little tiles */
+.widget[data-size="m"]:is(.widget--roles, .widget--services, .widget--containers, .widget--shares){ grid-template-columns:112px minmax(0, 1fr); column-gap:var(--s-5); align-items:center; align-content:stretch }
+.widget[data-size="m"] .w-mon__head{ align-self:stretch; align-content:center; padding-right:var(--s-4); border-right:var(--hair) solid var(--line) }
+.widget[data-size="m"] .w-mon__head b{ font-size:30px }
+.widget--services[data-size="m"] .w-mon__head b{ font-size:18px; line-height:1.2 }
+.widget[data-size="m"] .w-mon__list{ align-content:center }
+.widget[data-size="l"]:is(.widget--roles, .widget--services, .widget--containers, .widget--shares){ grid-template-rows:auto minmax(0, 1fr) auto; align-content:stretch; gap:var(--s-3) }
+.widget[data-size="l"] .w-mon__list{ align-content:start; gap:6px }
+.widget[data-size="l"] .w-mon__foot{ display:block; padding-top:var(--s-2); border-top:var(--hair) solid var(--line) }
+
+/* the gallery: grouped, a widget a role brings says which, and adds the role when it is away */
 .wg__sizes{ display:flex; align-items:flex-end; gap:4px; margin-top:var(--s-1) }
 .wg__size{ display:block; height:12px; border-radius:3px; background:var(--acc-soft); border:1px solid var(--acc-line) }
 .wg__size--s{ width:12px } .wg__size--m{ width:26px } .wg__size--l{ width:26px; height:26px }
-.widget--calendar[data-size="s"]{ display:grid; align-content:start; gap:4px }
-.widget--calendar[data-size="s"] .w-cal__grid span{ padding:0; line-height:14px }
-.widget--storage[data-size="s"] .w-perf__row b{ font-size:12px }
-.widget--storage[data-size="s"]{ display:grid; align-content:center; gap:var(--s-2) }
-.widget--storage[data-size="s"] .w-perf__row{ flex-direction:column; align-items:flex-start; gap:2px }      /* the value under its name: "5,6 / 19,5 GB" is wider than half a small widget */
+.wg__group{ margin:var(--s-6) 0 var(--s-3); color:var(--text-dim); font-size:var(--fs-200); font-weight:600 }
+.wg__head + .wg__group{ margin-top:0 }
+.wg__txt .wg__role{ color:var(--acc) }
+.wg__card.is-away .wg__icon{ background:var(--hover); color:var(--text-dim) }
+.wg__card .f-badge{ justify-self:start; align-self:center }
 
 /* ---------- snapping windows (akari.js: snapTo) ---------- */
 .snap-ghost{ position:absolute; z-index:0; border-radius:var(--r-overlay); pointer-events:none; opacity:0; transform:scale(.97);

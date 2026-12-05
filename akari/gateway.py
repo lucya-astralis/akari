@@ -311,6 +311,12 @@ def get_shares(request: Request) -> dict:
     return shares.state()
 
 
+@app.get("/api/shares/live")
+async def shares_live(request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(shares.live)
+
+
 @app.put("/api/shares")
 async def put_share(body: ShareIn, request: Request) -> dict:
     _admin(request)

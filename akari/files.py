@@ -271,15 +271,18 @@ def listing(path: str = "") -> dict:
 
 
 @router.get("/places")
-def places() -> dict:
-    """The sidebar: the home's folders, the drives and shares, the trash and how full it is."""
+def places(df: bool = False) -> dict:
+    """The sidebar: the home's folders, the drives and shares, the trash and how full it is.
+    With df, every connected place says how full it is too (the storage widget)."""
     h = _home()
     mine = [n for n in ("Schreibtisch", "Dokumente", "Downloads", "Bilder", "Musik", "Videos") if (h / n).is_dir()]
     trash = 0
     with contextlib.suppress(OSError):
         trash = sum(1 for _ in config.TRASH.iterdir())
-    return {"home": mine, "roots": [r for r in roots() if os.access(r["path"], os.R_OK) or not r["on"]],
-            "trash": trash, "df": _df(h)}
+    rs = [r for r in roots() if os.access(r["path"], os.R_OK) or not r["on"]]
+    if df:
+        rs = [{**r, "df": _df(Path(r["path"])) if r["on"] else None} for r in rs]
+    return {"home": mine, "roots": rs, "trash": trash, "df": _df(h)}
 
 
 @router.get("/search")

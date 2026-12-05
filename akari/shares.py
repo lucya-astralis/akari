@@ -196,6 +196,41 @@ def drop(name: str) -> None:
         _run("smbpasswd", "-x", name)
 
 
+def sessions(raw: str) -> dict:
+    """smbstatus --json, read: who is signed in from where, and which share each uses."""
+    data = json.loads(raw or "{}")
+    sess = {}
+    for s in (data.get("sessions") or {}).values():
+        sess[str(s.get("session_id"))] = {"user": s.get("username") or "", "machine": s.get("remote_machine") or s.get("hostname") or "",
+                                         "protocol": s.get("protocol_version") or "", "shares": []}
+    for c in (data.get("tcons") or {}).values():
+        s = sess.get(str(c.get("session_id")))
+        name = c.get("service") or ""
+        if s is not None and name and name.upper() != "IPC$" and name not in s["shares"]:
+            s["shares"].append(name)
+    return {"sessions": list(sess.values()), "open_files": len(data.get("open_files") or {})}
+
+
+def live() -> dict:
+    """For the desktop widget: the shares, how full their disks are, and who uses them now."""
+    if not installed():
+        return {"installed": False, "shares": [], "sessions": [], "open_files": 0}
+    now = {"sessions": [], "open_files": 0}
+    with contextlib.suppress(OSError, subprocess.SubprocessError, ValueError):
+        r = _run(shutil.which("smbstatus") or "/usr/bin/smbstatus", "--json", timeout=8)
+        if r.returncode == 0:
+            now = sessions(r.stdout)
+    out = []
+    for s in load():
+        df = None
+        with contextlib.suppress(OSError):
+            st = os.statvfs(s["path"])
+            df = {"total": st.f_blocks * st.f_frsize, "free": st.f_bavail * st.f_frsize}
+        out.append({"name": s["name"], "path": s["path"], "df": df,
+                    "users": sum(1 for x in now["sessions"] if s["name"] in x["shares"])})
+    return {"installed": True, "shares": out, **now}
+
+
 def state() -> dict:
     """For the page: whether the file server is here, the shares, and who can sign in to them yet."""
     from . import accounts

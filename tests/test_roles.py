@@ -88,3 +88,35 @@ def test_every_role_says_where_it_is_used():
         assert r["where"].startswith(("Einstellungen → ", "App ", "Server-Manager")), r["where"]
     assert roles.BY_ID["desktop"]["where"] == "Server-Manager"
     assert not any(r["id"] == "drives" for r in roles.ROLES)     # network drives are no role: every machine has them
+
+
+def test_roles_bring_their_widgets():
+    # desk.js shows a role's widgets in the gallery only while the role is here
+    assert roles.BY_ID["container"]["widgets"] == ["containers"]
+    assert roles.BY_ID["files"]["widgets"] == ["shares"]
+    for r in roles.ROLES:
+        assert isinstance(r.get("widgets", []), list), r["id"]
+
+
+def test_who_uses_the_shares_now(tmp_path, monkeypatch):
+    import json
+    from akari import shares
+    raw = json.dumps({
+        "sessions": {"1": {"session_id": "1", "username": "lucy", "remote_machine": "192.168.1.20", "protocol_version": "SMB3_11"},
+                     "2": {"session_id": "2", "username": "ana", "remote_machine": "192.168.1.31"}},
+        "tcons": {"a": {"session_id": "1", "service": "Fotos"}, "b": {"session_id": "1", "service": "IPC$"},
+                  "c": {"session_id": "2", "service": "Fotos"}, "d": {"session_id": "2", "service": "Alle"}},
+        "open_files": {"/srv/shares/Fotos/a.jpg": {}}})
+    out = shares.sessions(raw)
+    assert out["open_files"] == 1
+    assert {s["user"]: s["shares"] for s in out["sessions"]} == {"lucy": ["Fotos"], "ana": ["Fotos", "Alle"]}
+    assert shares.sessions("")["sessions"] == []
+
+    (tmp_path / "Fotos").mkdir()
+    monkeypatch.setattr(shares, "STORE", tmp_path / "shares.json")
+    shares.STORE.write_text(json.dumps([{"name": "Fotos", "path": str(tmp_path / "Fotos")}, {"name": "Weg", "path": str(tmp_path / "weg")}]))
+    monkeypatch.setattr(shares, "installed", lambda: True)
+    monkeypatch.setattr(shares, "_run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": raw})())
+    live = {s["name"]: s for s in shares.live()["shares"]}
+    assert live["Fotos"]["users"] == 2 and live["Fotos"]["df"]["total"] > 0
+    assert live["Weg"]["df"] is None and live["Weg"]["users"] == 0
