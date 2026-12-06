@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import mimetypes
 import time
 from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
@@ -73,8 +74,9 @@ async def door(request: Request, call_next):
     if path in ("/", "/index.html"):
         s = auth.current(request)
         # the desktop only once a desktop is chosen; until then the login screen asks which
-        page = "index.html" if s and s.desktop else "login.html"
-        return _secure(FileResponse(config.STATIC / page, media_type="text/html"))
+        if s and s.desktop:
+            return _secure(HTMLResponse(await _desktop_page(s)))
+        return _secure(FileResponse(config.STATIC / "login.html", media_type="text/html"))
     if path == "/login.html":
         return _secure(FileResponse(config.STATIC / "login.html", media_type="text/html"))
     if path.startswith("/api/"):
@@ -84,6 +86,35 @@ async def door(request: Request, call_next):
         if not open_ and not path.startswith(("/api/login", "/api/avatars/")) and not auth.current(request):
             return _secure(JSONResponse({"detail": "Nicht angemeldet."}, 401))
     return _secure(await call_next(request))
+
+
+_page_cache: dict[str, tuple[float, str]] = {}
+
+
+def _static_text(name: str) -> str:
+    f = config.STATIC / name
+    mtime = f.stat().st_mtime
+    hit = _page_cache.get(name)
+    if not hit or hit[0] != mtime:
+        hit = _page_cache[name] = (mtime, f.read_text(encoding="utf-8"))
+    return hit[1]
+
+
+async def _desktop_page(s) -> str:
+    """index.html with this desktop's prefs inside, before boot.js: the very first picture is the
+    account's own desktop (its theme, accent, Nova, bar), with nothing to wait for. Without them
+    (the agent slow or gone) akari.js asks /api/prefs as before."""
+    html_ = _static_text("index.html")
+    prefs = None
+    acct = accounts.get(s.name)
+    if acct:
+        with contextlib.suppress(Exception):
+            prefs = await asyncio.wait_for(_agent(acct, "GET", "/api/prefs", desktop=s.desktop), 1.5)
+    if not isinstance(prefs, dict):
+        return html_
+    data = json.dumps(prefs, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return html_.replace('<script src="boot.js"></script>',
+                         f'<script type="application/json" id="akari-prefs">{data}</script>\n<script src="boot.js"></script>', 1)
 
 
 def _me(request: Request) -> accounts.Account:

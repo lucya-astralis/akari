@@ -1365,7 +1365,10 @@
     // this account's desktop, from the workspace, never from the browser: a
     // browser is shared by every account that signs in on it (the cache in
     // localStorage is only for the login screen's colour)
-    const remote = await api('/api/prefs', { quiet: true }).catch(() => null);
+    // akarid put them into the page (#akari-prefs, gateway.py): no round trip before the first picture
+    let remote = null;
+    try { const el = document.getElementById('akari-prefs'); if (el) remote = JSON.parse(el.textContent); } catch {}
+    if (!remote || typeof remote !== 'object') remote = await api('/api/prefs', { quiet: true }).catch(() => null);
     P = { ...DEFAULTS, ...(remote || {}) };
     // Nova from the right, chosen before there was "nova" (0.6.1: mirror): stays right, not the new default
     if (remote && !remote.nova && remote.mirror) P.nova = 'right';
@@ -1374,9 +1377,11 @@
     Facet.setTheme(P.theme || 'system');
     apply();
     emit('prefs');
-    await Promise.all([loadSession(), loadSystem()]);
+    const system = loadSystem();     // nothing on the first picture needs it: it comes as it comes
+    await loadSession();
     followDefaults();                // the account is known now: whether it manages decides the start lists
     window.AkariBoot?.done();      // the real look is on: from now on colours may glide
+    await system;
     window.Akari.ready = true;
     emit('ready');
     // back from "Mit Lucent verknüpfen": say how it went, then forget the address
@@ -1390,5 +1395,7 @@
     }
     events();
   };
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+  // after every deferred script (desk.js, the apps): they hear the first 'prefs' too, even when
+  // the prefs are in the page and nothing is waited for
+  document.readyState === 'complete' ? start() : document.addEventListener('DOMContentLoaded', start, { once: true });
 })();
