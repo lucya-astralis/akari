@@ -2,7 +2,7 @@
 # something in it (tools/release.py decides and writes this file); its version
 # is then that release's. debian/changelog's version is the Akari OS release.
 akari                 1.2.4
-akari-web             1.2.4
+akari-web             1.2.5
 akari-server          1.2.1
 akari-shell           1.2.1
 akari-desktop         1.2.2

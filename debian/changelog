@@ -1,3 +1,12 @@
+akari (1.2.5) trixie; urgency=medium
+
+  * Signing in no longer shows the default desktop for a moment before the
+    account's own: the desktop stays hidden while the page starts and fades
+    in once the account's settings are applied (at the latest after five
+    seconds).
+
+ -- Akari OS <packages@lucya.systems>  Sun, 06 Dec 2026 11:04:42 +0900
+
 akari (1.2.4) trixie; urgency=medium
 
   * Welcome opens again after every new sign-in: it remembers the sign-in it
