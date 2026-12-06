@@ -28,7 +28,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, drives, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh
+from . import accounts, agents, auth, avatars, config, console, docker, drives, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh, vpn
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -334,6 +334,55 @@ async def delete_share(name: str, request: Request) -> dict:
     try:
         await asyncio.to_thread(shares.remove, name)
     except shares.ShareError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+# ---------- the VPN (the role vpn, WireGuard: vpn.py) ----------
+
+class VpnIn(BaseModel):
+    port: int | None = None
+    endpoint: str | None = None
+    dns: str | None = None
+    subnet: str | None = None
+
+
+class VpnPeerIn(BaseModel):
+    name: str
+    route: str = "lan"
+
+
+@app.get("/api/vpn")
+async def get_vpn(request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(vpn.state)
+
+
+@app.put("/api/vpn")
+async def put_vpn(body: VpnIn, request: Request) -> dict:
+    _admin(request)
+    try:
+        return await asyncio.to_thread(vpn.settings, body.model_dump(exclude_none=True))
+    except vpn.VpnError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/vpn/peers")
+async def add_vpn_peer(body: VpnPeerIn, request: Request) -> dict:
+    acct = _admin(request)
+    try:
+        # the private key is in this answer and nowhere else: the page shows it once
+        return await asyncio.to_thread(vpn.add, body.name, body.route, acct.name)
+    except vpn.VpnError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/vpn/peers/{name}")
+async def delete_vpn_peer(name: str, request: Request) -> dict:
+    _admin(request)
+    try:
+        await asyncio.to_thread(vpn.remove, name)
+    except vpn.VpnError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
 

@@ -64,14 +64,17 @@ ROLES = [
      "ports": ["445/tcp", "139/tcp", "5357/tcp", "3702/udp"], "app": "shares", "where": "Einstellungen → Dateifreigabe",
      "widgets": ["shares"],
      "remove_note": "Freigaben sind danach nicht mehr erreichbar. Die Ordner und /etc/samba bleiben."},
+    {"id": "vpn", "name": "VPN", "icon": "app-window",
+     "summary": "WireGuard: von unterwegs ins eigene Netz, das Handy per QR-Code.",
+     "packages": ["wireguard-tools", "qrencode"], "services": ["wg-quick@akari0.service"],
+     "ports": ["51820/udp"], "app": "vpn", "where": "Einstellungen → VPN", "widgets": [],
+     "remove_note": "WireGuard hält an, verbundene Geräte sind getrennt. Die Geräte, die Schlüssel und /etc/akari/vpn.json bleiben."},
     {"id": "gaming", "name": "Spieleserver", "icon": "app-window", "soon": True, "where": "App Spieleserver",
      "summary": "Spieleserver mit einem bewährten Panel (Pelican, Crafty), in Containern."},
     {"id": "cloudgaming", "name": "Cloud Gaming", "icon": "app-window", "soon": True, "where": "App Cloud Gaming",
      "summary": "Sunshine und Steam: spielen per Moonlight auf jedem Gerät. Begleitete Einrichtung je nach GPU."},
     {"id": "media", "name": "Medienserver", "icon": "app-music", "soon": True, "where": "Einstellungen → Medienfreigabe",
      "summary": "Jellyfin: Filme, Serien und Musik für alle Geräte im Haus."},
-    {"id": "vpn", "name": "VPN", "icon": "app-window", "soon": True, "where": "Einstellungen → VPN",
-     "summary": "WireGuard: von unterwegs ins eigene Netz, das Handy per QR-Code."},
 ]
 BY_ID = {r["id"]: r for r in ROLES}
 ID = re.compile(r"^[a-z]{2,20}$")
@@ -116,6 +119,8 @@ def roles() -> list[dict]:
     job = host.running() or ""
     out = []
     for r in ROLES:
+        if r["id"] == "vpn":           # its port is the one set under Einstellungen → VPN (vpn.py)
+            r = {**r, "ports": [f"{_vpn_port()}/udp"]}
         if r.get("soon"):
             out.append({**r, "state": "soon"})
             continue
@@ -126,6 +131,14 @@ def roles() -> list[dict]:
         out.append({**r, "state": state, "adopted": bool(parts and not own),
                     "services": [{"name": u, "active": active.get(u, "unknown")} for u in r["services"]]})
     return out
+
+
+def _vpn_port() -> int:
+    try:
+        from . import vpn
+        return vpn.port()
+    except Exception:
+        return 51820
 
 
 def command(rid: str, action: str) -> list[str]:

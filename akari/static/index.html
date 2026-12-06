@@ -41,6 +41,7 @@
 <script src="apps/roles.js" defer></script>
 <script src="apps/shares.js" defer></script>
 <script src="apps/drives.js" defer></script>
+<script src="apps/vpn.js" defer></script>
 <script src="apps/welcome.js" defer></script>
 <script src="apps/display.js" type="module"></script>
 </head>
@@ -463,6 +464,7 @@
         <a class="f-nav__item" href="#firewall" data-page="firewall" data-keys="firewall ports offen sperren nftables regeln sicherheit ping" data-admin hidden><svg><use href="#i-shield"/></svg>Firewall</a>
         <a class="f-nav__item" href="#netzlaufwerke" data-page="netzlaufwerke" data-keys="netzlaufwerke laufwerk einhängen mount smb cifs nfs iscsi nas freigabe server verbinden" data-admin hidden><svg><use href="#i-drive"/></svg>Netzlaufwerke</a>
         <a class="f-nav__item" href="#freigaben" data-page="freigaben" data-keys="dateifreigabe freigaben teilen samba smb windows ordner dateiserver" data-admin hidden><svg><use href="#i-folder"/></svg>Dateifreigabe</a>
+        <a class="f-nav__item" href="#vpn" data-page="vpn" data-keys="vpn wireguard unterwegs tunnel handy qr fernzugriff heimnetz" data-admin hidden><svg><use href="#i-shield"/></svg>VPN</a>
         <a class="f-nav__item" href="#ssh" data-page="ssh" data-keys="ssh fernzugriff remote anmeldung entfernt schlüssel key fernzugriff terminal port passwort"><svg><use href="#i-term"/></svg>Fernzugriff (SSH)</a>
         <span class="f-nav__group f-label" data-group>System</span>
         <a class="f-nav__item" href="#workspace" data-page="workspace" data-keys="allgemein system über version system kernel speicher platz debian apps über info gerätename hostname neustart ausschalten prozessor festplatte datenträger"><svg><use href="#i-info"/></svg>Allgemein</a>
@@ -755,6 +757,11 @@
       <section class="page page--wide" data-page="freigaben" hidden>
         <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Dateifreigabe</h2></header>
         <div data-view="shares"></div>
+      </section>
+
+      <section class="page page--wide" data-page="vpn" hidden>
+        <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">VPN</h2></header>
+        <div data-view="vpn"></div>
       </section>
 
       <section class="page" data-page="zeit" hidden>

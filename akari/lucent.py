@@ -7,9 +7,10 @@ when Lucent is gone. What Lucent gets is only this contract:
                      → Lucent (or `python -m akari --lucent-join URL CODE`).
                      The pairing lives in /var/lib/akari/lucent.json, root only:
                      the OIDC client secret and a hash of the connector secret.
-  /lucent/v1/*       manifest, status, two maintenance actions and three pages
-                     Lucent draws itself (Übersicht, Konten, System), each
-                     request with the connector secret as Bearer.
+  /lucent/v1/*       manifest, status, three maintenance actions, six pages
+                     Lucent draws itself (Übersicht, Rollen, Dienste, VPN,
+                     Konten, System) and the outbox of events (outbox.py),
+                     each request with the connector secret as Bearer.
   /auth/lucent       "Mit Lucent anmelden": OIDC code flow with PKCE, ID token
                      HS256 checked with the client secret.
 
@@ -37,10 +38,10 @@ import urllib.parse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import accounts, agents, auth, config, host, ssh
+from . import accounts, agents, auth, config, host, outbox, roles, services, ssh, vpn
 
 CONTRACT = 1
 FILE = config.SYSTEM / "lucent.json"
@@ -208,12 +209,18 @@ def manifest(request: Request) -> dict:
              "description": "Beendet die Sitzungen und Programme aller Konten. Dateien bleiben."},
             {"id": "updates", "label": "Updates installieren", "danger": False,
              "description": "Bringt alle Pakete mit apt auf den neuen Stand. Wird Akari selbst aktualisiert, startet es neu."},
+            {"id": "restart-failed", "label": "Fehlgeschlagene Dienste neu starten", "danger": False,
+             "description": "Startet jeden Dienst neu, den systemd als fehlgeschlagen führt."},
         ],
         "pages": [
             {"id": "uebersicht", "label": "Übersicht", "icon": "chart", "after": "start"},
+            {"id": "rollen", "label": "Rollen", "icon": "box"},
+            {"id": "dienste", "label": "Dienste", "icon": "gear"},
+            {"id": "vpn", "label": "VPN", "icon": "globe"},
             {"id": "konten", "label": "Konten", "icon": "users"},
             {"id": "system", "label": "System", "icon": "server"},
         ],
+        "events": {"emits": list(outbox.TYPES)},
     }
 
 
@@ -229,9 +236,12 @@ async def status(request: Request) -> dict:
     sshd = await ssh.info()
     upgradable = await asyncio.to_thread(host.upgradable)
     linked = sum(1 for a in accts if a.lucent_sub)
+    failed = await asyncio.to_thread(watch)
+    here = [r["name"] for r in await asyncio.to_thread(roles.roles) if r["state"] == "installed"]
+    warn = warn or bool(failed)
     return {
         "state": "warn" if warn else "ok",
-        "summary": f"{len(accts)} Konten, {len(on)} angemeldet",
+        "summary": f"{len(accts)} Konten, {len(on)} angemeldet" + (f", {len(failed)} Dienste fehlgeschlagen" if failed else ""),
         "cards": [
             {"label": "Konten", "value": str(len(accts)), "unit": None, "state": None,
              "note": f"{sum(a.admin for a in accts)} verwalten"},
@@ -251,6 +261,8 @@ async def status(request: Request) -> dict:
             {"label": "SSH", "value": f"an, Port {sshd['port']}" if sshd["enabled"] else "aus"},
             {"label": "Updates", "value": f"{len(upgradable)} verfügbar" if upgradable else "aktuell"},
             {"label": "Mit Lucent verknüpft", "value": f"{linked} von {len(accts)} Konten"},
+            {"label": "Rollen", "value": ", ".join(here) or "keine"},
+            {"label": "Dienste", "value": f"{len(failed)} fehlgeschlagen: {', '.join(failed[:3])}" if failed else "alle laufen"},
         ],
     }
 
@@ -279,7 +291,46 @@ async def action(aid: str, body: ActionIn, request: Request) -> dict:
         except host.HostError as e:
             return {"ok": False, "message": str(e)}
         return {"ok": True, "message": f"apt installiert {n} Updates."}
+    if aid == "restart-failed":
+        done, bad = [], []
+        for name in await asyncio.to_thread(services.failed):
+            try:
+                await asyncio.to_thread(services.act, name, "restart")
+                done.append(name)
+            except services.ServiceError:
+                bad.append(name)
+        if not done and not bad:
+            return {"ok": True, "message": "Kein Dienst ist fehlgeschlagen."}
+        return {"ok": not bad, "message": (f"Neu gestartet: {', '.join(done)}." if done else "")
+                + (f" Nicht neu gestartet: {', '.join(bad)}." if bad else "")}
     raise HTTPException(404, "Diese Aktion gibt es nicht.")
+
+
+# ---------- events: the outbox (outbox.py) ----------
+
+def watch() -> list[str]:
+    """The services that have failed now; one that failed since the last look, or runs again, is an event."""
+    try:
+        now = sorted(services.failed())
+    except Exception:
+        return []
+    before = outbox.remember("failed", now)
+    if isinstance(before, list):
+        for name in sorted(set(now) - set(before)):
+            outbox.emit("service.failed", name, {"unit": name})
+        for name in sorted(set(before) - set(now)):
+            outbox.emit("service.recovered", name, {"unit": name})
+    return now
+
+
+@router.get("/lucent/v1/events")
+async def events(request: Request, after: int = 0, limit: int = 200) -> dict:
+    _require(request)
+    # Lucent looks once a minute: the time to notice what ended since (an apt job, a service)
+    if await asyncio.to_thread(host.running) is None and await asyncio.to_thread(lambda: host._state().get("job")):
+        await asyncio.to_thread(host.updates)
+    await asyncio.to_thread(watch)
+    return {"events": await asyncio.to_thread(outbox.after, max(0, after), limit)}
 
 
 # ---------- pages Lucent draws ----------
@@ -398,9 +449,154 @@ async def _page_system() -> dict:
     }
 
 
+ROLE_STATE = {"installed": ("da", "ok"), "absent": ("nicht da", None), "adding": ("wird hinzugefügt …", "warn"),
+              "removing": ("wird entfernt …", "warn"), "soon": ("geplant", None)}
+
+
+def _page_roles() -> dict:
+    rs = roles.roles()
+    up = host.updates()
+    busy = str(up["running"] or "")
+    last = up.get("last") or {}
+    cards = []
+    for r in rs:
+        label, tone = ROLE_STATE.get(r["state"], (r["state"], None))
+        svc = r.get("services") or []
+        facts = [{"label": "Zu finden", "value": r.get("where") or "–"}]
+        if svc:
+            act = sum(1 for x in svc if x["active"] == "active")
+            facts.append({"label": "Dienste", "value": f"{act} von {len(svc)} laufen"})
+        if r.get("ports"):
+            facts.append({"label": "Ports", "value": ", ".join(r["ports"])})
+        actions = []
+        if r["state"] == "absent" and not busy:
+            actions.append({"id": "hinzufuegen", "label": "Hinzufügen", "icon": "plus", "values": {"role": r["id"]},
+                            "confirm": f"{r['name']} hinzufügen? apt installiert: {', '.join(r.get('packages') or [])}."})
+        if r["state"] == "installed" and not busy:
+            actions.append({"id": "entfernen", "label": "Entfernen", "icon": "trash", "danger": True, "values": {"role": r["id"]},
+                            "confirm": r.get("remove_note") or f"{r['name']} entfernen?"})
+        cards.append({"title": r["name"], "text": r.get("summary", ""), "badges": [{"label": label, **({"tone": tone} if tone else {})}]
+                      + ([{"label": "übernommen"}] if r.get("adopted") else []), "facts": facts, "actions": actions})
+    sections = [{"id": "rollen", "title": "Rollen", "kind": "cards", "shape": "square", "items": cards}]
+    if busy.startswith("role:") or (last.get("job", "").startswith("role:") and not last.get("ok")):
+        sections.insert(0, {"id": "apt", "title": "apt arbeitet" if busy else "Das hat nicht geklappt", "kind": "text",
+                            "warn": not busy, "text": "\n".join(up.get("log") or []) or "…"})
+    return {"title": "Rollen", "lead": "Was der Rechner anderen anbietet. Hinzufügen und Entfernen macht apt; Daten und Einstellungen bleiben.",
+            "sections": sections}
+
+
+def _service_row(u: dict) -> dict:
+    tone = {"active": "ok", "failed": "err", "activating": "warn"}.get(u["active"])
+    acts = []          # the row itself leads to its log (go)
+    if not u.get("protected"):
+        acts.append({"id": "neustart", "label": "Neu starten", "icon": "up", "values": {"name": u["name"]}})
+    if u["active"] != "active":
+        acts.append({"id": "starten", "label": "Starten", "icon": "check", "values": {"name": u["name"]}})
+    return {"title": u["name"], "sub": u.get("description") or "", "meta": f"{u['active']} · {u.get('sub') or ''}",
+            "badges": [{"label": u["active"], **({"tone": tone} if tone else {})}], "go": f"p/dienste?v_unit={u['name']}", "actions": acts}
+
+
+def _page_services(unit: str = "") -> dict:
+    allu = services.units()
+    by = {u["name"]: u for u in allu}
+    mine = [n for r in roles.roles() if r["state"] == "installed" for n in [x["name"] for x in r.get("services") or []]]
+    failed = [u for u in allu if u["active"] == "failed"]
+    listed = failed + [by[n] for n in dict.fromkeys(mine) if n in by and by[n]["active"] != "failed"]
+    sections = [
+        {"id": "zahlen", "title": "Jetzt", "kind": "stats", "items": [
+            {"label": "Laufen", "value": str(sum(1 for u in allu if u["active"] == "active"))},
+            {"label": "Fehlgeschlagen", "value": str(len(failed)), "tone": "err" if failed else None},
+            {"label": "Bekannt", "value": str(len(allu))}]},
+        {"id": "dienste", "title": "Fehlgeschlagen und die der Rollen", "kind": "rows", "empty": "Keine.",
+         "items": [_service_row(u) for u in listed]},
+    ]
+    if unit and services.NAME.match(unit):
+        lines = services.log(unit, 60)
+        sections.append({"id": "protokoll", "title": f"Protokoll: {unit}", "kind": "text",
+                         "text": "\n".join(f"{time.strftime('%d.%m. %H:%M:%S', time.localtime(e['t']))}  {e['msg']}" for e in lines) or "Leer."})
+    errs = services.journal("err", 20)
+    sections.append({"id": "fehler", "title": "Fehler seit dem Start", "kind": "rows", "empty": "Keine.",
+                     "items": [{"title": e["msg"][:200], "sub": e["who"], "meta": time.strftime("%d.%m. %H:%M", time.localtime(e["t"]))}
+                               for e in reversed(errs)]})
+    return {"title": "Dienste", "lead": "Was systemd auf diesem Rechner laufen lässt. Akaris eigene Dienste lassen sich nicht anhalten.",
+            "keep": {"unit": unit} if unit else {}, "sections": sections}
+
+
+_fresh: dict[str, dict] = {}         # a device just made from Lucent: its file, once, for ten minutes
+FRESH_TTL = 600.0
+
+
+def _page_vpn() -> dict:
+    st = vpn.state()
+    if not st["installed"]:
+        rs = roles.BY_ID["vpn"]
+        return {"title": "VPN", "lead": "Von unterwegs ins eigene Netz: Handy und Laptop verbinden sich mit WireGuard, als wären sie zu Hause. "
+                                        "Dafür braucht es die Rolle VPN.",
+                "sections": [], "actions": [{"id": "einschalten", "label": "VPN einschalten", "icon": "plus",
+                                             "confirm": f"Die Rolle VPN hinzufügen? apt installiert: {', '.join(rs['packages'])}."}]}
+    now = time.time()
+    for k in [k for k, v in _fresh.items() if now - v["at"] > FRESH_TTL]:
+        _fresh.pop(k, None)
+    def gb(n):
+        return f"{n / 1024 ** 2:.1f} MB".replace(".", ",") if n < 1024 ** 3 else f"{n / 1024 ** 3:.1f} GB".replace(".", ",")
+    sections = []
+    if _fresh:
+        sections.append({"id": "neu", "title": "Neue Geräte", "kind": "rows", "warn": True,
+                         "lead": "Die Datei für die WireGuard-App, je einmal und zehn Minuten lang. Akari behält den Schlüssel nicht; "
+                                 "den QR-Code fürs Handy zeigt Akari unter Einstellungen → VPN.",
+                         "items": [{"title": v["name"], "meta": "noch " + str(int((FRESH_TTL - (now - v["at"])) // 60)) + " min"} for v in _fresh.values()],
+                         "downloads": [{"label": f"{v['name']}.conf", "path": f"conf/{k}"} for k, v in _fresh.items()]})
+    sections += [
+        {"id": "erreichbar", "title": "Erreichbar unter", "kind": "kv", "size": "half", "items": [
+            {"label": "Adresse von außen", "value": st["endpoint"] or f"fehlt (sonst {st['suggest_endpoint'] or '–'})",
+             **({} if st["endpoint"] else {"tone": "warn"})},
+            {"label": "Port", "value": f"{st['port']}/udp"}, {"label": "Netz des VPN", "value": st["subnet"]},
+            {"label": "DNS", "value": st["dns"] or "wie das Gerät sonst"},
+            {"label": "Heimnetz", "value": ", ".join(st["lans"]) or "–"},
+            {"label": "WireGuard", "value": "läuft" if st["running"] else "steht", "tone": "ok" if st["running"] else None}],
+         "actions": [{"id": "einstellungen", "label": "Ändern", "icon": "edit", "fields": [
+             {"name": "endpoint", "label": "Adresse von außen", "type": "text", "value": st["endpoint"], "placeholder": "heim.example.org",
+              "help": "Name oder öffentliche IP des Anschlusses; im Router den UDP-Port an diesen Rechner weiterleiten."},
+             {"name": "port", "label": "Port (UDP)", "type": "number", "value": str(st["port"])},
+             {"name": "dns", "label": "DNS-Server", "type": "text", "value": st["dns"], "placeholder": "192.168.1.1"}]}]},
+        {"id": "geraete", "title": "Geräte", "kind": "rows", "size": "half", "empty": "Noch keins.",
+         "items": [{"title": p["name"], "sub": p["address"].replace("/32", ""), "initials": p["name"][:2].upper(),
+                    "meta": ("verbunden" if p["online"] else (time.strftime("zuletzt %d.%m. %H:%M", time.localtime(p["handshake"])) if p["handshake"] else "noch nie verbunden")),
+                    "badges": ([{"label": "verbunden", "tone": "ok"}] if p["online"] else []) + ([{"label": "alles"}] if p["route"] == "all" else []),
+                    "facts": [{"icon": "down", "text": gb(p["tx"])}, {"icon": "up", "text": gb(p["rx"])}],
+                    "actions": [{"id": "entfernen", "label": "Entfernen", "icon": "trash", "danger": True, "values": {"name": p["name"]},
+                                 "confirm": f"{p['name']} kommt danach nicht mehr ins VPN."}]} for p in st["peers"]]},
+    ]
+    return {"title": "VPN", "lead": "Geräte, die sich von unterwegs mit diesem Rechner verbinden. Jedes hat seinen eigenen Schlüssel.",
+            "sections": sections,
+            "actions": [{"id": "neu", "label": "Gerät hinzufügen", "icon": "plus", "submit": "Hinzufügen", "fields": [
+                {"name": "name", "label": "Name", "type": "text", "required": True, "placeholder": "Handy"},
+                {"name": "route", "label": "Was über das VPN geht", "type": "select", "value": "lan",
+                 "options": [{"value": "lan", "label": "Nur das Heimnetz"}, {"value": "all", "label": "Alles, auch das Internet"}]}]}]}
+
+
+@router.get("/lucent/v1/pages/{pid}/download/{path:path}")
+def page_download(pid: str, path: str, request: Request) -> Response:
+    """A new device's file, made from Lucent: once, then it is gone (Lucent passes it only to whom may change Akari)."""
+    _require(request)
+    kind, _, token = path.partition("/")
+    item = _fresh.pop(token, None) if pid == "vpn" and kind == "conf" else None
+    if not item or time.time() - item["at"] > FRESH_TTL:
+        raise HTTPException(404, "Gibt es nicht (mehr).")
+    fname = "".join(c if c.isalnum() or c in "-_." else "-" for c in item["name"]) or "akari"
+    return Response(item["conf"], media_type="text/plain", headers={"Content-Disposition": f'attachment; filename="{fname}.conf"',
+                                                                   "Cache-Control": "no-store"})
+
+
 @router.get("/lucent/v1/pages/{pid}")
 async def page(pid: str, request: Request) -> dict:
     _require(request)
+    if pid == "rollen":
+        return await asyncio.to_thread(_page_roles)
+    if pid == "dienste":
+        return await asyncio.to_thread(_page_services, request.query_params.get("v_unit", ""))
+    if pid == "vpn":
+        return await asyncio.to_thread(_page_vpn)
     if pid == "uebersicht":
         return await _page_overview()
     if pid == "konten":
@@ -486,8 +682,33 @@ async def do(pid: str, aid: str, body: DoIn, request: Request) -> dict:
         if pid == "system" and aid == "ssh":
             await ssh.set_enabled(v.get("on") == "1")
             return {"notice": "SSH ist an." if v.get("on") == "1" else "SSH ist aus."}
+        if pid == "rollen" and aid in ("hinzufuegen", "entfernen"):
+            rid = v.get("role", "")
+            await asyncio.to_thread(roles.change, rid, "add" if aid == "hinzufuegen" else "remove")
+            name = roles.BY_ID[rid]["name"]
+            what = f"apt fügt {name} hinzu." if aid == "hinzufuegen" else f"apt entfernt {name}."
+            return {"notice": f"{what} Der Fortschritt steht oben auf dieser Seite."}
+        if pid == "dienste" and aid in ("neustart", "starten"):
+            await asyncio.to_thread(services.act, name, "restart" if aid == "neustart" else "start")
+            return {"notice": f"{name} {'neu gestartet' if aid == 'neustart' else 'gestartet'}."}
+        if pid == "vpn" and aid == "einschalten":
+            await asyncio.to_thread(roles.change, "vpn", "add")
+            return {"notice": "apt fügt die Rolle VPN hinzu. Gleich steht hier, was einzustellen ist."}
+        if pid == "vpn" and aid == "einstellungen":
+            await asyncio.to_thread(vpn.settings, {"endpoint": v.get("endpoint", ""), "port": v.get("port") or None, "dns": v.get("dns", "")})
+            return {"notice": "Gesichert."}
+        if pid == "vpn" and aid == "neu":
+            made = await asyncio.to_thread(vpn.add, v.get("name", ""), v.get("route", "lan"), f"{me.name} (Lucent)")
+            _fresh[secrets.token_urlsafe(18)] = {"at": time.time(), "name": made["peer"]["name"], "conf": made["conf"]}
+            return {"notice": f"{made['peer']['name']} ist eingetragen. Die Datei steht oben unter „Neue Geräte“, einmal und zehn Minuten lang."
+                              + (" Die Adresse von außen fehlt noch." if made["endpoint_missing"] else "")}
+        if pid == "vpn" and aid == "entfernen":
+            await asyncio.to_thread(vpn.remove, name)
+            return {"notice": f"{name} ist entfernt."}
     except accounts.AccountError as e:
         raise HTTPException(422, str(e)) from None
+    except (roles.RoleError, host.HostError, services.ServiceError, vpn.VpnError, KeyError) as e:
+        raise HTTPException(422, str(e).strip("'") or "Das geht so nicht.") from None
     raise HTTPException(404, "Diese Aktion gibt es nicht.")
 
 

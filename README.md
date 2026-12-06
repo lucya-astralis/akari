@@ -31,7 +31,7 @@ braucht es nicht.
 | `akari-shell` | zsh mit oh-my-zsh, powerlevel10k und fastfetch; Microsoft Edit (`msedit`) als Editor | immer |
 | `akari-web` | akarid, die Anmeldung, die Sitzungen, die Oberfläche, Caddy | Rolle *Desktop* |
 | `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
-| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba) | wählbar |
+| `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba), `vpn` (WireGuard) | wählbar |
 
 ### Versionen
 
@@ -58,6 +58,7 @@ akari service list [--failed] | status | start | stop | restart | enable | disab
 akari update [status] | check | install | auto on|off
 akari host [name NEU] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
 akari share list | set NAME [--users a,b] [--read-only on] [--guest on] | remove NAME
+akari vpn [status] | add NAME [--route lan|all] | remove NAME | set [--endpoint E] [--port P] [--dns D]
 akari drive list | set NAME --type smb|nfs|iscsi --server S --remote R [--user U] | on|off|remove NAME | scan TYP --server S
 akari network [set PORT --dhcp | --address A/24 --gateway G] [--dns D] · keep · revert
 akari firewall [on|off] · allow PORT [--from lan] · deny PORT · keep · revert
@@ -196,8 +197,9 @@ Seiten, die den Rechner ändern, sehen nur Konten, die verwalten.
 |---|---|
 | Dateiserver (Samba) | Einstellungen → Dateifreigabe |
 | Container-Host (Docker) | App Docker |
+| VPN (WireGuard) | Einstellungen → VPN |
 | Desktop | nur im Server-Manager: die Oberfläche schaltet sich nicht selbst ab |
-| VPN, Medienserver *(geplant)* | Einstellungen → VPN, Einstellungen → Medienfreigabe |
+| Medienserver *(geplant)* | Einstellungen → Medienfreigabe |
 | Spieleserver, Cloud Gaming *(geplant)* | ihre eigenen Apps |
 
 Eine geplante Rolle bekommt ihre Seite oder App, wenn sie gebaut ist.
@@ -255,6 +257,25 @@ nicht erreichbar).
 - Ein Ordner, in dem schon Dateien liegen, wird nicht verdeckt.
 - `rpcbind`, das der NFS-Client mitbringt, lauscht nur auf diesem Rechner (127.0.0.1),
   nicht im Netz; NFSv4 braucht es gar nicht.
+
+## VPN
+
+Die Rolle VPN (`akari-role-vpn`: WireGuard und qrencode) bringt Handys und
+Laptops von unterwegs ins eigene Netz. Unter **Einstellungen → VPN** (oder
+`akari vpn`) stehen die Adresse von außen, der Port (UDP, 51820; die Firewall
+öffnet ihn mit der Rolle) und ein DNS-Server; **Gerät hinzufügen** zeigt einen
+QR-Code für die WireGuard-App und die Datei dazu, *einmal*: Akari behält nur den
+öffentlichen Schlüssel des Geräts. Je Gerät: nur das Heimnetz oder alles über
+diesen Rechner.
+
+- `/etc/akari/vpn.json` ist der Plan (Port, Netz, Geräte mit öffentlichem
+  Schlüssel), daraus wird `/etc/wireguard/akari0.conf` (nur root), das
+  `wg-quick@akari0` startet; neue Geräte liest WireGuard mit `wg syncconf`,
+  verbundene bleiben verbunden.
+- Weiterleitung kommt mit dem Paket (`/usr/lib/sysctl.d/60-akari-vpn.conf`), das
+  Maskieren in einer eigenen nft-Tabelle `inet akari_vpn`, die mit dem Interface
+  kommt und geht; mit Docker lässt `DOCKER-USER` das VPN durch.
+- Rolle entfernen hält WireGuard an; Geräte und Schlüssel bleiben.
 
 ## SSH
 
@@ -338,6 +359,17 @@ trägt die Adressen fürs Koppeln schon ein. Dieser Lucent erreicht Akari über
 Caddys Tür auf Port 8131: unverschlüsselt, nur Lucents Tool-API und nur aus
 Docker-Netzen. Die Kopplung liegt in `/var/lib/akari/lucent.json` (nur root):
 das OIDC-Client-Geheimnis und ein Hash des Connector-Geheimnisses.
+
+Was Lucent von Akari sieht und tut (alles über den Connector): Übersicht,
+**Rollen** (der Server-Manager: hinzufügen, entfernen, apt-Fortschritt),
+**Dienste** (fehlgeschlagene und die der Rollen, neu starten, Protokoll, Fehler
+seit dem Start), **VPN** (Geräte, Einstellungen; ein neues Gerät gibt es als
+Datei, einmal und zehn Minuten lang), Konten und System. Dazu die Aktionen
+*Alle abmelden*, *Updates installieren* und *Fehlgeschlagene Dienste neu
+starten*, und Ereignisse (`outbox.py`, Vertrag Abschnitt 4): eine Rolle kam,
+ging oder scheiterte, Updates installiert, ein Dienst fiel aus oder läuft
+wieder, ein VPN-Gerät kam oder ging. Der Status steht auf *warn*, sobald ein
+Dienst fehlgeschlagen ist.
 
 Wer ist wer: Akari-Konten sind Linux-Benutzer, deshalb legt eine Anmeldung über
 Lucent nie ein Konto an. Man verknüpft sein Konto einmal, angemeldet, unter

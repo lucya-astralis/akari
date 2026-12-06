@@ -59,6 +59,7 @@
         if (page === 'lucent') loadLucent();
         if (page === 'netzlaufwerke') view('drives');
         if (page === 'freigaben') view('shares');
+        if (page === 'vpn') view('vpn');
         requestAnimationFrame(() => Facet.layout());
       };
       el.addEventListener('click', e => {

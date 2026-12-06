@@ -52,7 +52,8 @@ def test_only_the_connector_secret_opens_the_api(client, paired, headers):
 def test_the_manifest_names_akari_and_its_pages(client, paired):
     m = client.get("/lucent/v1/manifest", headers=bearer()).json()
     assert m["kind"] == "akari" and m["contract"] == 1 and m["ui_url"] == "https://akari.test"
-    assert [p["id"] for p in m["pages"]] == ["uebersicht", "konten", "system"]
+    assert [p["id"] for p in m["pages"]] == ["uebersicht", "rollen", "dienste", "vpn", "konten", "system"]
+    assert "server.role_added" in m["events"]["emits"] and any(a["id"] == "restart-failed" for a in m["actions"])
     assert m["icon"].startswith("<svg") and "class=" not in m["icon"]
 
 
@@ -135,3 +136,73 @@ def test_after_the_first_only_a_linked_admin_may_write(client, paired, made, mon
     r = client.post("/lucent/v1/pages/konten/do/neu", headers=bearer(),
                     json={**NEW, "by": {"sub": "7", "email": "a@lucent.test"}})
     assert r.status_code == 403 and made == []
+
+
+# ---- roles, services, VPN, events ----------------------------------------------------------
+ADMIN = {"sub": "p1", "email": "ada@example.org"}
+
+
+@pytest.fixture()
+def admin(monkeypatch):
+    monkeypatch.setattr(accounts, "needs_setup", lambda: False)
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: SimpleNamespace(name="ada", admin=True))
+
+
+def test_roles_are_added_from_lucent_only_by_a_linked_admin(client, paired, monkeypatch):
+    calls = []
+    monkeypatch.setattr(lucent.roles, "change", lambda rid, action: calls.append((rid, action)))
+    monkeypatch.setattr(accounts, "needs_setup", lambda: False)
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: None)
+    body = {"values": {"role": "vpn"}, "by": ADMIN}
+    assert client.post("/lucent/v1/pages/rollen/do/hinzufuegen", json=body, headers=bearer()).status_code == 403
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: SimpleNamespace(name="ada", admin=True))
+    r = client.post("/lucent/v1/pages/rollen/do/hinzufuegen", json=body, headers=bearer())
+    assert r.status_code == 200 and "VPN" in r.json()["notice"] and calls == [("vpn", "add")]
+
+
+def test_a_role_that_cannot_be_changed_says_why(client, paired, admin, monkeypatch):
+    def refuse(rid, action):
+        raise lucent.roles.RoleError("Diese Rolle kommt noch.")
+    monkeypatch.setattr(lucent.roles, "change", refuse)
+    r = client.post("/lucent/v1/pages/rollen/do/hinzufuegen", json={"values": {"role": "gaming"}, "by": ADMIN}, headers=bearer())
+    assert r.status_code == 422 and r.json()["detail"] == "Diese Rolle kommt noch."
+
+
+def test_the_roles_page_offers_what_fits_each_state(client, paired, monkeypatch):
+    monkeypatch.setattr(lucent.roles, "roles", lambda: [
+        {**lucent.roles.BY_ID["files"], "state": "installed", "adopted": False, "services": [{"name": "smbd.service", "active": "active"}]},
+        {**lucent.roles.BY_ID["vpn"], "state": "absent", "adopted": False, "services": []},
+        {**lucent.roles.BY_ID["gaming"], "state": "soon"}])
+    monkeypatch.setattr(lucent.host, "updates", lambda: {"running": None, "last": None, "log": []})
+    cards = client.get("/lucent/v1/pages/rollen", headers=bearer()).json()["sections"][0]["items"]
+    acts = {c["title"]: [a["id"] for a in c["actions"]] for c in cards}
+    assert acts == {"Dateiserver": ["entfernen"], "VPN": ["hinzufuegen"], "Spieleserver": []}
+
+
+def test_a_new_device_from_lucent_is_downloaded_once(client, paired, admin, monkeypatch):
+    lucent._fresh.clear()
+    monkeypatch.setattr(lucent.vpn, "add", lambda name, route, by: {"peer": {"name": name}, "conf": "[Interface]\nPrivateKey = K\n",
+                                                                    "endpoint_missing": False})
+    r = client.post("/lucent/v1/pages/vpn/do/neu", json={"values": {"name": "Handy", "route": "lan"}, "by": ADMIN}, headers=bearer())
+    assert r.status_code == 200 and "Handy" in r.json()["notice"]
+    token = next(iter(lucent._fresh))
+    got = client.get(f"/lucent/v1/pages/vpn/download/conf/{token}", headers=bearer())
+    assert got.status_code == 200 and "PrivateKey = K" in got.text and got.headers["content-type"].startswith("text/plain")
+    assert client.get(f"/lucent/v1/pages/vpn/download/conf/{token}", headers=bearer()).status_code == 404
+
+
+def test_events_come_from_the_outbox_and_failed_services_are_one(client, paired, tmp_path, monkeypatch):
+    from akari import outbox
+    monkeypatch.setattr(outbox, "FILE", tmp_path / "events.json")
+    monkeypatch.setattr(outbox, "PAIRING", paired)
+    monkeypatch.setattr(lucent.host, "running", lambda: None)
+    monkeypatch.setattr(lucent.host, "_state", lambda: {})
+    failed = []
+    monkeypatch.setattr(lucent.services, "failed", lambda: list(failed))
+    assert client.get("/lucent/v1/events?after=0", headers=bearer()).json() == {"events": []}     # the first look only remembers
+    failed.append("smbd.service")
+    ev = client.get("/lucent/v1/events?after=0", headers=bearer()).json()["events"]
+    assert [(e["seq"], e["type"], e["subject"]) for e in ev] == [(1, "service.failed", "smbd.service")]
+    failed.clear()
+    ev = client.get("/lucent/v1/events?after=1", headers=bearer()).json()["events"]
+    assert [e["type"] for e in ev] == ["service.recovered"]

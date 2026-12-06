@@ -270,6 +270,8 @@ def updates() -> dict:
             with contextlib.suppress(Exception):          # a role came or went: its ports follow it (firewall.py)
                 from . import firewall
                 firewall.refresh()
+        with contextlib.suppress(Exception):              # and Lucent hears of it (outbox.py)
+            _tell(str(s["job"]), ok)
         s = _state()
     # what apt itself wrote (not systemd about it), in this run only
     since = s.get("started")
@@ -284,6 +286,19 @@ def updates() -> dict:
         "packages": packages,
         "log": log[-14:],
     }
+
+
+def _tell(job: str, ok: bool) -> None:
+    """An apt job ended: an event for Lucent (outbox.py), for the jobs that change what the machine is."""
+    from . import outbox
+    if job.startswith("role:"):
+        _, rid, action = (job.split(":") + ["", ""])[:3]
+        from . import roles
+        name = (roles.BY_ID.get(rid) or {}).get("name", rid)
+        kind = "server.role_failed" if not ok else ("server.role_added" if action == "add" else "server.role_removed")
+        outbox.emit(kind, rid, {"role": rid, "name": name, "action": action})
+    elif job == "install":
+        outbox.emit("server.updates_installed" if ok else "server.updates_failed", config.HOSTNAME, {})
 
 
 def start(job: str, cmd: list[str] | None = None) -> None:

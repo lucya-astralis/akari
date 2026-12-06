@@ -43,6 +43,7 @@ OWNERS: list[tuple[str, tuple[str, ...]]] = [
     ("system/bin/*", ("akari",)),
     ("system/apt/*", ("akari",)),
     ("system/server/*", ("akari-server",)),
+    ("system/vpn/*", ("akari-role-vpn",)),
     ("system/console/*", ("akari-shell",)),
     ("image/rootfs/usr/share/fonts/*", ("akari-shell",)),
     ("image/rootfs/usr/share/akari/zsh/*", ("akari-shell",)),

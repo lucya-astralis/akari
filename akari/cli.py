@@ -10,6 +10,7 @@ manager.py). Looking is for everyone; changing needs root (sudo akari ...).
     akari service list | status NAME | start|stop|restart|enable|disable NAME | log NAME
     akari update [status] | check | install | auto on|off
     akari host [name NEW] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
+    akari vpn [status] | add NAME [--route lan|all] | remove NAME | set [--endpoint E] [--port P] [--dns D]
     akari network · akari reboot · akari poweroff
 
 Each prints in the console's language (motd.L) and ends 0 when it did what
@@ -207,6 +208,56 @@ def share(args) -> int:
         s = shares.save(new, old["name"] if old else None)
         print(L(f"{s['name']} freigegeben: {s['path']}", f"{s['name']} shared: {s['path']}"))
     except shares.ShareError as e:
+        return fail(e)
+    return 0
+
+
+# ---------------------------------------------------------------- the VPN (WireGuard)
+
+def vpncmd(args) -> int:
+    from . import vpn
+    if args.action == "status":
+        st = vpn.state()
+        if not st["installed"]:
+            print(L("Kein VPN: sudo akari role add vpn", "No VPN: sudo akari role add vpn"))
+            return 0
+        where = st["endpoint"] or L(f"(fehlt, sonst {st['suggest_endpoint']})", f"(missing, else {st['suggest_endpoint']})")
+        print(f"{L('Erreichbar unter', 'Reachable at')}: {where}:{st['port']}/udp · {L('Netz', 'network')} {st['subnet']}"
+              + (f" · DNS {st['dns']}" if st["dns"] else "") + f" · {L('läuft', 'running') if st['running'] else L('steht', 'stopped')}")
+        table([[p["name"], p["address"].replace("/32", ""), L("alles", "all") if p["route"] == "all" else L("Heimnetz", "home"),
+                L("verbunden", "connected") if p["online"] else (time.strftime("%d.%m. %H:%M", time.localtime(p["handshake"])) if p["handshake"] else "–")]
+               for p in st["peers"]], [L("Gerät", "Device"), L("Adresse", "Address"), L("Wohin", "Route"), L("Zuletzt", "Last")])
+        print(f"{motd.DIM}{st['store']} → {st['conf']}{motd.RESET}")
+        return 0
+    if not need_root():
+        return 1
+    try:
+        if args.action == "set":
+            vpn.settings({"endpoint": args.endpoint, "port": args.port, "dns": args.dns, "subnet": args.subnet})
+            print(L("Gesichert.", "Saved."))
+            return 0
+        if not args.name:
+            print(L("Welches Gerät? akari vpn", "Which device? akari vpn") + f" {args.action} NAME", file=sys.stderr)
+            return 2
+        if args.action == "remove":
+            if not ask(L(f"Gerät {args.name} entfernen? Es kommt danach nicht mehr ins VPN.", f"Remove device {args.name}? It can no longer get into the VPN."), args.yes):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+            vpn.remove(args.name)
+            print(L(f"{args.name} ist entfernt.", f"{args.name} is removed."))
+            return 0
+        made = vpn.add(args.name, args.route, os.environ.get("SUDO_USER", "root"))
+        if args.conf_only:
+            sys.stdout.write(made["conf"])
+            return 0
+        print(vpn.qr_terminal(made["conf"]) or "")
+        print(made["conf"])
+        print(L("In der WireGuard-App: Tunnel hinzufügen → QR-Code scannen. Der Schlüssel steht nur hier, Akari behält ihn nicht.",
+                "In the WireGuard app: add tunnel → scan QR code. The key is only shown here, Akari does not keep it."))
+        if made["endpoint_missing"]:
+            print(L("Die Adresse von außen fehlt: sudo akari vpn set --endpoint heim.example.org (danach das Gerät neu hinzufügen).",
+                    "The address from outside is missing: sudo akari vpn set --endpoint home.example.org (then add the device again)."))
+    except vpn.VpnError as e:
         return fail(e)
     return 0
 
@@ -775,6 +826,16 @@ def register(sub) -> dict:
     dr.add_argument("--options", help="noatime,soft")
     dr.add_argument("--format", action="store_true", help=L("iSCSI: ein leeres Laufwerk mit ext4 formatieren", "iSCSI: format an empty drive with ext4"))
     dr.add_argument("-y", "--yes", action="store_true")
+    v = sub.add_parser("vpn", help=L("das VPN (WireGuard): status, add, remove, set", "the VPN (WireGuard): status, add, remove, set"))
+    v.add_argument("action", choices=["status", "add", "remove", "set"], nargs="?", default="status")
+    v.add_argument("name", nargs="?", help=L("das Gerät", "the device"))
+    v.add_argument("--route", choices=["lan", "all"], default="lan", help=L("lan: nur das Heimnetz, all: alles", "lan: the home network only, all: everything"))
+    v.add_argument("--conf-only", action="store_true", help=L("nur die Datei ausgeben (für > handy.conf)", "print only the file (for > phone.conf)"))
+    v.add_argument("--endpoint", help="heim.example.org")
+    v.add_argument("--port", type=int)
+    v.add_argument("--dns", help="192.168.1.1")
+    v.add_argument("--subnet", help="10.8.0.0/24")
+    v.add_argument("-y", "--yes", action="store_true")
     s = sub.add_parser("service", help=L("Dienste: list, status, start, stop, restart, enable, disable, log", "services: list, status, start, stop, restart, enable, disable, log"))
     s.add_argument("action", choices=["list", "status", "start", "stop", "restart", "enable", "disable", "log"], nargs="?", default="list")
     s.add_argument("name", nargs="?")
@@ -822,5 +883,5 @@ def register(sub) -> dict:
     for c in ("reboot", "poweroff"):
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
-    return {"user": user, "share": share, "drive": drive, "service": service, "update": update, "host": hostcmd, "time": timecmd,
+    return {"user": user, "share": share, "vpn": vpncmd, "drive": drive, "service": service, "update": update, "host": hostcmd, "time": timecmd,
             "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "fleet": fleetcmd, "reboot": power, "poweroff": power}

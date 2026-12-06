@@ -1,0 +1,45 @@
+#!/bin/sh
+# Akari OS, role VPN: what wg-quick runs when akari0 comes up and goes down
+# (PostUp/PostDown in /etc/wireguard/akari0.conf, written by vpn.py).
+#
+# up:   masquerade what comes from the VPN's network into the networks behind,
+#       in an nft table of its own (inet akari_vpn), so they need no route back;
+#       with Docker there, let the VPN through Docker's forward chain (DOCKER-USER).
+# down: take both away again.
+set -u
+action=${1:-}; iface=${2:-akari0}; net=${3:-}
+case "$iface" in *[!a-z0-9]*|'') echo "vpn-nat: bad interface" >&2; exit 2 ;; esac
+case "$net" in *[!0-9./]*|'') echo "vpn-nat: bad network" >&2; exit 2 ;; esac
+
+docker_user() {    # $1: -I or -D
+    command -v iptables >/dev/null 2>&1 || return 0
+    iptables -n -L DOCKER-USER >/dev/null 2>&1 || return 0
+    iptables "$1" DOCKER-USER -i "$iface" -j ACCEPT 2>/dev/null || true
+    iptables "$1" DOCKER-USER -o "$iface" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
+}
+
+case "$action" in
+up)
+    nft -f - <<NFT
+table inet akari_vpn
+delete table inet akari_vpn
+table inet akari_vpn {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "$iface" accept
+    oifname "$iface" ct state established,related accept
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr $net oifname != "$iface" masquerade
+  }
+}
+NFT
+    docker_user -D; docker_user -I
+    ;;
+down)
+    nft delete table inet akari_vpn 2>/dev/null || true
+    docker_user -D
+    ;;
+*) echo "vpn-nat up|down IFACE NET" >&2; exit 2 ;;
+esac

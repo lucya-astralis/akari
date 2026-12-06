@@ -114,6 +114,21 @@ Description: Akari OS server role: Dateiserver (Samba)
  the machine in its network. Taking the role away keeps the folders and
  /etc/samba.
 
+Package: akari-role-vpn
+Architecture: all
+Depends: ${misc:Depends},
+         wireguard-tools,
+         qrencode,
+         nftables,
+         iproute2
+Description: Akari OS server role: VPN (WireGuard)
+ A server role, added and taken away in Akari's Server-Manager: WireGuard,
+ so that phones and laptops reach the network at home from anywhere. Devices
+ are added under Einstellungen → VPN (or akari vpn add), each with a QR code
+ for the WireGuard app. Forwarding is switched on and what comes from the VPN
+ is masqueraded into the networks behind the machine. Taking the role away
+ stops WireGuard; the devices, the keys and /etc/akari/vpn.json stay.
+
 Package: akari-server
 Architecture: all
 Depends: ${misc:Depends},
