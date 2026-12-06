@@ -1211,6 +1211,10 @@ img.app-art, img.win__icon{ object-fit:contain; border-radius:22% }
 
 /* ---------- starting: no glides until the real look is on (boot.js) ---------- */
 :root.is-booting, :root.is-booting *, :root.is-booting *::before, :root.is-booting *::after{ transition:none !important }
+/* the desktop shows itself once it is this account's own (akari.js start: /api/prefs, then
+   AkariBoot.done()); before, it would be the default one for a moment, then change */
+:root.is-booting .desk{ opacity:0 }
+.desk{ transition:opacity var(--dur-3) var(--ease-out) }
 
 /* ---------- two more accents: a hue of one's own, and the rainbow ----------
    Facet's tint takes any hue (--tint-h) and keeps its lightness and chroma, so
