@@ -3,7 +3,12 @@
 # or address the browser used: browsers ask once whether to trust it.
 {
 	skip_install_trust
+	# what Docker → Adressen sets for all of Caddy (proxy.py): a reverse proxy on another server it trusts
+	import /etc/akari/caddy/global/*.caddy
 }
+
+# names of one's own for containers' web apps (Docker → Adressen, proxy.py); a named site comes before :443
+import /etc/akari/caddy/sites/*.caddy
 
 :443 {
 	tls internal {

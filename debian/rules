@@ -40,6 +40,8 @@ override_dh_auto_install:
 	install -D -m 644 system/systemd/akari-console-font.service $(A)/usr/lib/systemd/system/akari-console-font.service
 	install -D -m 644 system/systemd/akari-console.service $(A)/usr/lib/systemd/system/akari-console.service
 	install -D -m 644 system/systemd/akari-firewall.service $(A)/usr/lib/systemd/system/akari-firewall.service
+	install -D -m 644 system/systemd/akari-stacks.service $(A)/usr/lib/systemd/system/akari-stacks.service
+	install -D -m 644 system/systemd/akari-stacks.timer $(A)/usr/lib/systemd/system/akari-stacks.timer
 	install -D -m 440 system/sudoers.d/akari $(A)/etc/sudoers.d/akari
 	install -D -m 755 system/motd/10-akari $(A)/etc/update-motd.d/10-akari
 	install -D -m 755 system/bin/akari $(A)/usr/bin/akari
@@ -110,6 +112,9 @@ override_dh_installsystemd:
 	# akari-console writes the console's text where akari-web is not (akarid does it there).
 	dh_installsystemd -pakari-web akarid.service
 	dh_installsystemd -pakari akari-console-font.service akari-console.service akari-firewall.service
+	# the stacks' night: the timer on, the service only when it starts it
+	dh_installsystemd -pakari --no-start akari-stacks.service
+	dh_installsystemd -pakari akari-stacks.timer
 
 override_dh_clean:
 	dh_clean debian/build

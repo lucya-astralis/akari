@@ -30,9 +30,10 @@
     if (r.status === 401) { location.reload(); throw new Error('signed out'); }
     const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
     if (!r.ok) {
-      const msg = data?.detail || `Fehler ${r.status}`;
-      if (!quiet) Facet.toast(typeof msg === 'string' ? msg : `Fehler ${r.status}`, { tone: 'err' });
-      throw new Error(msg);
+      // a detail may be an object (stacks: {message, findings, fingerprint}); the page reads it from err.detail
+      const msg = typeof data?.detail === 'string' ? data.detail : data?.detail?.message || `Fehler ${r.status}`;
+      if (!quiet) Facet.toast(msg, { tone: 'err' });
+      throw Object.assign(new Error(msg), { status: r.status, detail: data?.detail });
     }
     return data;
   };

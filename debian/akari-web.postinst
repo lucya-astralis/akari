@@ -1,6 +1,10 @@
 #!/bin/sh
 set -e
 #DEBHELPER#
+if [ "$1" = configure ]; then
+	# what Docker → Adressen writes (proxy.py) and the Caddyfile imports
+	install -d -m 755 /etc/akari/caddy/sites /etc/akari/caddy/global
+fi
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
 	# Caddy reads Akari's Caddyfile (caddy.service.d/akari.conf) from now on;
 	# debhelper's snippet above has reloaded systemd

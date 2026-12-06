@@ -1,0 +1,12 @@
+# Akari OS: the Docker stacks' night (akari-stacks.service), at half past four,
+# within half an hour, and after a boot that missed it.
+[Unit]
+Description=Akari OS: Docker stacks, every night
+
+[Timer]
+OnCalendar=*-*-* 04:30
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -61,7 +61,10 @@ akari share list | set NAME [--users a,b] [--read-only on] [--guest on] | remove
 akari vpn [status] | add NAME [--route lan|all] | remove NAME | set [--endpoint E] [--port P] [--dns D]
 akari drive list | set NAME --type smb|nfs|iscsi --server S --remote R [--user U] | on|off|remove NAME | scan TYP --server S
 akari network [set PORT --dhcp | --address A/24 --gateway G] [--dns D] · keep · revert
-akari firewall [on|off] · allow PORT [--from lan] · deny PORT · keep · revert
+akari compose [list] | set NAME compose.yaml [--env .env] | up|down|restart|update|backup|logs NAME | restore NAME DATEI
+akari compose adopt PROJEKT | accept NAME [--accept FP] | auto NAME update|backup on|off | forget NAME [--delete] | maint
+akari proxy [list] | add NAME PORT [--tls internal|public] [--access lan|any] | remove NAME | external ADRESSE…|off
+akari firewall [on|off] · allow PORT [--from lan] · deny PORT · container PORT|default --from any|lan|proxy|closed|NETZ · keep · revert
 akari plan [show] | diff DATEI | apply DATEI      der Bauplan des Rechners (docs/bauplan-und-flotte.md)
 akari stack show | diff | apply STACK.toml [--only NAME]   mehrere Rechner aus einer Datei, über SSH
 akari fleet [list] | accept CODE | reject | remove NAME · hier: sudo akari fleet join LEITER | leave
@@ -277,6 +280,55 @@ diesen Rechner.
   kommt und geht; mit Docker lässt `DOCKER-USER` das VPN durch.
 - Rolle entfernen hält WireGuard an; Geräte und Schlüssel bleiben.
 
+## Docker: Stacks, Adressen, Container-Ports
+
+Wofür die meisten Server da sind: ein Debian mit Docker und ein paar
+Compose-Projekten. Die Docker-App (und `akari compose`, `akari proxy`) macht das
+ohne Handarbeit und sicher.
+
+- **Stacks** sind Compose-Projekte unter `/srv/stacks/NAME` (Datei `0640`,
+  `.env` `0600`, Ordner `0750`). Neu anlegen, bearbeiten, starten, anhalten,
+  aktualisieren; ein Projekt, das schon von Hand läuft, **übernehmen**: seine
+  Dateien bleiben, wo sie sind. Aufträge laufen in einer eigenen Unit
+  (`akari-stack-NAME`), das Fenster darf zu.
+- **Prüfung vor allem anderen.** Akari liest die Datei, wie Compose sie liest
+  (`compose config`), und sucht, was den Stack zu root auf dem Rechner macht:
+  `privileged`, gefährliche `cap_add`, `network_mode`/`pid`/`ipc: host`,
+  Geräte, abgeschaltete Schutzprofile, der Docker-Socket, Ordner wie `/etc`,
+  `/home`, `/var/lib/docker`. So ein Stack wird weder gesichert noch gestartet,
+  bevor ein Admin genau diese Funde abhakt (ihr Fingerabdruck steht im Stack;
+  ändert sich die Datei, wird neu gefragt, auch bei übernommenen). Aus Lucent
+  lässt sich so etwas nie erlauben. Hinweise ohne Gefahr: offene Ports, Ordner
+  außerhalb des Stacks, `latest`, kein `restart`.
+- **Updates**: nachts (`akari-stacks.timer`, 04:30) lädt Akari neue Images und
+  meldet sie (Docker-App, Lucent-Ereignis `stack.update_available`); Stacks mit
+  *Aktualisiert sich selbst* starten damit neu (`stack.updated`, bei Fehlern
+  `stack.failed`).
+- **Sicherungen**: *Nachts sichern* oder *Jetzt sichern* hält den Stack kurz an
+  und packt Ordner und benannte Volumes nach `/srv/backups/stacks/NAME/`
+  (`0600`, die letzten sieben). Wiederherstellen ersetzt beides; das Auspacken
+  lässt nichts außerhalb seines Platzes zu (keine Geräte, kein `..`, nichts
+  durch Verweise, kein setuid), Besitzer bleiben.
+- **Adressen**: ein Name mit HTTPS für einen Container-Port, von Caddy (Let's
+  Encrypt oder Caddys eigenes Zertifikat), für alle oder nur das lokale Netz.
+  Ein Name führt nur zu `127.0.0.1:PORT`, nie zu Akaris eigenen Türen; was Akari
+  schreibt (`/etc/akari/caddy/`), prüft `caddy validate` vor dem Neuladen.
+- **Ein anderer Server ist der Reverse Proxy** (Nginx Proxy Manager, Traefik,
+  ein anderer Akari): seine Adressen eintragen. Caddy glaubt dann nur ihm das
+  `X-Forwarded-For`, und in der Firewall lässt sich ein Container-Port nur für
+  ihn öffnen (`--from proxy`).
+- **Container-Ports in der Firewall**: Docker veröffentlicht Ports per NAT an
+  der Eingangskette vorbei. Ist die Firewall an, entscheidet eine eigene
+  Forward-Kette vor Dockers Regeln über jede neue Verbindung zu einem
+  veröffentlichten Port: von überall, aus dem lokalen Netz (Standard), nur vom
+  Reverse Proxy, ein Netz, oder gesperrt. Container untereinander und Antworten
+  laufen durch; Ports nur auf `127.0.0.1` sind ohnehin nie von außen erreichbar.
+
+Lucent sieht unter **Stacks** jeden Stack mit Zustand, Updates, Containern und
+Sicherungen; es kann starten, anhalten, aktualisieren, sichern,
+wiederherstellen, übernehmen und neue Stacks ohne Gefahren anlegen. Dateien und
+`.env` zeigt es nie. Ereignisse: `container.died`, `container.unhealthy`.
+
 ## SSH
 
 Ein Konto, das verwaltet, schaltet SSH unter **Einstellungen → Fernzugriff (SSH)** ein
@@ -363,7 +415,7 @@ das OIDC-Client-Geheimnis und ein Hash des Connector-Geheimnisses.
 Was Lucent von Akari sieht und tut (alles über den Connector): Übersicht,
 **Rollen** (der Server-Manager: hinzufügen, entfernen, apt-Fortschritt),
 **Dienste** (fehlgeschlagene und die der Rollen, neu starten, Protokoll, Fehler
-seit dem Start), **VPN** (Geräte, Einstellungen; ein neues Gerät gibt es als
+seit dem Start), **Stacks** (siehe Docker), **VPN** (Geräte, Einstellungen; ein neues Gerät gibt es als
 Datei, einmal und zehn Minuten lang), Konten und System. Dazu die Aktionen
 *Alle abmelden*, *Updates installieren* und *Fehlgeschlagene Dienste neu
 starten*, und Ereignisse (`outbox.py`, Vertrag Abschnitt 4): eine Rolle kam,

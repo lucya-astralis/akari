@@ -36,6 +36,7 @@
 <script src="apps/editor.js" defer></script>
 <script src="apps/activity.js" defer></script>
 <script src="apps/music.js" defer></script>
+<script src="apps/docker-stacks.js" defer></script>
 <script src="apps/docker.js" defer></script>
 <script src="apps/services.js" defer></script>
 <script src="apps/roles.js" defer></script>
@@ -746,7 +747,16 @@
           <label class="f-field"><span>Wofür</span><input class="f-input" data-fw-note placeholder="Minecraft"></label>
           <div class="sh__foot"><button class="f-btn f-btn--primary" data-fw-add><svg><use href="#i-plus"/></svg>Öffnen</button></div>
         </div>
-        <p class="f-dim fw__docker" data-fw-docker hidden>Docker veröffentlicht die Ports seiner Container an der Firewall vorbei (über NAT): sie sind erreichbar, auch wenn sie hier nicht stehen.</p>
+        <div data-fw-docker hidden>
+          <span class="f-label grp__label">Container-Ports</span>
+          <div class="grp">
+            <label class="opt"><span class="opt__txt"><b>Neue Container-Ports</b><small>Was ein Container veröffentlicht und hier nicht eigens steht.</small></span>
+              <select class="f-input f-select fw__from" data-fw-cdefault>
+                <option value="lan">nur lokales Netz</option><option value="proxy">nur Reverse Proxy</option><option value="closed">gesperrt</option><option value="any">überall</option></select></label>
+            <div data-fw-cports></div>
+          </div>
+          <p class="f-dim fw__docker">Ports, die Docker nur für diesen Rechner veröffentlicht (127.0.0.1:…), stehen nicht hier: sie sind von außen nie erreichbar. „Reverse Proxy“ ist der andere Server aus Docker → Adressen.</p>
+        </div>
       </section>
 
       <section class="page page--wide" data-page="netzlaufwerke" hidden>

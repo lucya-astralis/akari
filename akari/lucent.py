@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import html
@@ -41,7 +42,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import accounts, agents, auth, config, host, outbox, roles, services, ssh, vpn
+from . import accounts, agents, auth, config, host, outbox, proxy, roles, services, ssh, stacks, vpn
 
 CONTRACT = 1
 FILE = config.SYSTEM / "lucent.json"
@@ -214,6 +215,7 @@ def manifest(request: Request) -> dict:
         ],
         "pages": [
             {"id": "uebersicht", "label": "Übersicht", "icon": "chart", "after": "start"},
+            {"id": "stacks", "label": "Stacks", "icon": "list"},
             {"id": "rollen", "label": "Rollen", "icon": "box"},
             {"id": "dienste", "label": "Dienste", "icon": "gear"},
             {"id": "vpn", "label": "VPN", "icon": "globe"},
@@ -238,7 +240,8 @@ async def status(request: Request) -> dict:
     linked = sum(1 for a in accts if a.lucent_sub)
     failed = await asyncio.to_thread(watch)
     here = [r["name"] for r in await asyncio.to_thread(roles.roles) if r["state"] == "installed"]
-    warn = warn or bool(failed)
+    sk = await asyncio.to_thread(_stacks_brief)
+    warn = warn or bool(failed) or bool(sk and sk["bad"])
     return {
         "state": "warn" if warn else "ok",
         "summary": f"{len(accts)} Konten, {len(on)} angemeldet" + (f", {len(failed)} Dienste fehlgeschlagen" if failed else ""),
@@ -263,8 +266,26 @@ async def status(request: Request) -> dict:
             {"label": "Mit Lucent verknüpft", "value": f"{linked} von {len(accts)} Konten"},
             {"label": "Rollen", "value": ", ".join(here) or "keine"},
             {"label": "Dienste", "value": f"{len(failed)} fehlgeschlagen: {', '.join(failed[:3])}" if failed else "alle laufen"},
+            *([{"label": "Stacks", "value": f"{sk['running']} von {sk['total']} laufen"
+                + (f", {sk['updates']} mit Updates" if sk["updates"] else "") + (f", {sk['bad']} mit Problemen" if sk["bad"] else "")}] if sk else []),
         ],
     }
+
+
+def _stacks_brief() -> dict | None:
+    """For the status: how many stacks run, have updates, have trouble (without asking each container: fast)."""
+    try:
+        if not stacks.installed():
+            return None
+        ov = stacks.overview(with_updates=False)
+    except Exception:
+        return None
+    if not ov["stacks"]:
+        return None
+    seen = stacks.load().get("seen_updates") or {}
+    return {"total": len(ov["stacks"]), "running": sum(1 for x in ov["stacks"] if x["state"] == "running"),
+            "updates": sum(1 for x in ov["stacks"] if seen.get(x["name"])),
+            "bad": sum(1 for x in ov["stacks"] if x["state"] == "partial" or x["unhealthy"] or (x["last"] and not x["last"]["ok"]))}
 
 
 class ActionIn(BaseModel):
@@ -330,6 +351,8 @@ async def events(request: Request, after: int = 0, limit: int = 200) -> dict:
     if await asyncio.to_thread(host.running) is None and await asyncio.to_thread(lambda: host._state().get("job")):
         await asyncio.to_thread(host.updates)
     await asyncio.to_thread(watch)
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(stacks.watch)            # containers that died or turned unhealthy
     return {"events": await asyncio.to_thread(outbox.after, max(0, after), limit)}
 
 
@@ -575,6 +598,96 @@ def _page_vpn() -> dict:
                  "options": [{"value": "lan", "label": "Nur das Heimnetz"}, {"value": "all", "label": "Alles, auch das Internet"}]}]}]}
 
 
+STACK_STATE = {"running": ("läuft", "ok"), "partial": ("läuft teilweise", "warn"), "stopped": ("steht", None), "empty": ("nicht gestartet", None)}
+STACK_JOB = {"up": "startet", "down": "hält an", "restart": "startet neu", "update": "aktualisiert", "check": "sucht Updates",
+             "backup": "sichert", "restore": "stellt wieder her"}
+
+
+def _page_stacks(name: str = "") -> dict:
+    """The Compose stacks. What Lucent may do: start, stop, update, back up, restore, take over, create a new one
+    without dangers. What it never sees: a stack's files (.env holds secrets) and its backups."""
+    if not stacks.installed():
+        rs = roles.BY_ID.get("container")
+        return {"title": "Stacks", "lead": "Compose-Projekte: Apps aus mehreren Containern. Dafür braucht es die Rolle Container-Host.",
+                "sections": [], "actions": [{"id": "einschalten", "label": "Container-Host hinzufügen", "icon": "plus",
+                                             "confirm": f"Die Rolle Container-Host hinzufügen? apt installiert: {', '.join(rs['packages']) if rs else 'docker.io'}."}]}
+    ov = stacks.overview()
+    seen = stacks.load().get("seen_updates") or {}
+    items = []
+    for x in ov["stacks"]:
+        label, tone = STACK_STATE.get(x["state"], (x["state"], None))
+        ups = x["updates"] or seen.get(x["name"]) or []
+        acts = []
+        if not x["job"]:
+            if x["state"] in ("running", "partial"):
+                acts += [{"id": "neustart", "label": "Neu starten", "icon": "up", "values": {"name": x["name"]}},
+                         {"id": "anhalten", "label": "Anhalten", "icon": "x", "values": {"name": x["name"]}, "confirm": f"{x['name']} anhalten?"}]
+            else:
+                acts.append({"id": "starten", "label": "Starten", "icon": "check", "values": {"name": x["name"]}})
+            acts += [{"id": "aktualisieren", "label": "Aktualisieren" if ups else "Images neu laden", "icon": "down", "values": {"name": x["name"]},
+                      **({"confirm": f"Neue Images für {', '.join(ups)} laden und {x['name']} damit neu starten?"} if ups else {})},
+                     {"id": "sichern", "label": "Jetzt sichern", "icon": "folder", "values": {"name": x["name"]},
+                      "confirm": f"{x['name']} hält dafür kurz an."}]
+        items.append({
+            "title": x["name"], "sub": x["dir"] + (" · übernommen" if x["adopted"] else ""), "go": f"p/stacks?v_stack={x['name']}",
+            "meta": f"{x['running']} von {x['total']} Containern" if x["total"] else "",
+            "badges": [{"label": STACK_JOB[x["job"]] + " …", "tone": "warn"} if x["job"] else {"label": label, **({"tone": tone} if tone else {})}]
+                      + ([{"label": "Update", "tone": "acc"}] if ups else []) + ([{"label": f"{x['unhealthy']} ungesund", "tone": "err"}] if x["unhealthy"] else [])
+                      + ([{"label": "Fehler", "tone": "err"}] if x["last"] and not x["last"]["ok"] else []),
+            "facts": [f for f in [{"icon": "up", "text": "aktualisiert sich"} if x["auto_update"] else None,
+                                  {"icon": "folder", "text": "nachts gesichert"} if x["backup"] else None] if f],
+            "actions": acts})
+    sections = [{"id": "zahlen", "title": "Jetzt", "kind": "stats", "items": [
+                    {"label": "Stacks", "value": str(len(ov["stacks"]))},
+                    {"label": "Laufen", "value": str(sum(1 for x in ov["stacks"] if x["state"] == "running"))},
+                    {"label": "Mit Updates", "value": str(sum(1 for x in ov["stacks"] if x["updates"] or seen.get(x["name"])))}]},
+                {"id": "stacks", "title": "Stacks", "kind": "rows", "empty": "Noch keine.", "items": items}]
+    one = next((x for x in ov["stacks"] if x["name"] == name), None)
+    if one:
+        sections.append({"id": "container", "title": f"Container von {one['name']}", "kind": "rows", "size": "half", "empty": "Keine: nicht gestartet.",
+                         "items": [{"title": c["service"] or c["name"], "sub": c["image"], "meta": c["status"],
+                                    "badges": [{"label": c["state"], **({"tone": "ok"} if c["state"] == "running" else {})}]
+                                    + ([{"label": c["health"], "tone": "err" if c["health"] == "unhealthy" else "ok"}] if c["health"] else []),
+                                    "facts": [{"icon": "globe", "text": p} for p in c["ports"]]} for c in one["containers"]]})
+        bk = stacks.backups(one["name"])
+        sections.append({"id": "sicherungen", "title": "Sicherungen", "kind": "rows", "size": "half", "empty": "Noch keine.",
+                         "lead": "Sie bleiben auf dem Rechner: Sie enthalten die .env und alle Daten.",
+                         "items": [{"title": time.strftime("%d.%m.%Y %H:%M", time.localtime(b["at"])), "sub": f"{b['size'] / 1024 ** 2:.0f} MB",
+                                    "actions": [{"id": "wiederherstellen", "label": "Wiederherstellen", "icon": "down", "danger": True,
+                                                 "values": {"name": one["name"], "file": b["file"]},
+                                                 "confirm": f"{one['name']} anhalten und Ordner und Volumes durch diese Sicherung ersetzen?"}]}
+                                   for b in bk[:7]]})
+        log = stacks.job_log(one["name"], 30)
+        if log:
+            sections.append({"id": "protokoll", "title": "Letzte Aufgabe", "kind": "text", "text": "\n".join(log)})
+    if ov["foreign"]:
+        sections.append({"id": "fremd", "title": "Von Hand gestartet", "kind": "rows",
+                         "lead": "Compose-Projekte, die ohne Akari laufen. Übernehmen lässt ihre Dateien, wo sie sind.",
+                         "items": [{"title": f["name"], "sub": f["dir"] or "", "meta": f"{f['running']} von {f['total']} laufen",
+                                    "actions": [{"id": "uebernehmen", "label": "Übernehmen", "icon": "plus", "values": {"name": f["name"]}}]}
+                                   for f in ov["foreign"]]})
+    try:
+        px = proxy.state()
+        if px["sites"]:
+            sections.append({"id": "adressen", "title": "Adressen", "kind": "rows",
+                             "items": [{"title": x["host"], "sub": f"→ Port {x['port']}" + (f" · {x['target']['container']}" if x["target"] else " · kein Container"),
+                                        "badges": [{"label": "nur LAN"}] if x["access"] == "lan" else []} for x in px["sites"]]})
+    except Exception:
+        pass
+    return {"title": "Stacks", "lead": "Apps aus Containern, beschrieben in einer Compose-Datei. Akari prüft jede Datei; "
+                                       "was dem Stack Rechte über den ganzen Rechner gäbe, lässt sich nur auf dem Rechner selbst erlauben.",
+            "keep": {"stack": name} if one else {}, "sections": sections,
+            "actions": [{"id": "maint", "label": "Nach Updates sehen", "icon": "up"},
+                        {"id": "neu", "label": "Neuer Stack", "icon": "plus", "submit": "Anlegen", "fields": [
+                            {"name": "name", "label": "Name", "type": "text", "required": True, "placeholder": "nextcloud",
+                             "help": "Kleinbuchstaben, Ziffern, - und _. Der Ordner wird /srv/stacks/NAME."},
+                            {"name": "compose", "label": "compose.yaml", "type": "textarea", "mono": True, "rows": 14, "required": True},
+                            {"name": "env", "label": ".env (Geheimnisse)", "type": "textarea", "mono": True, "rows": 4,
+                             "help": "Wird nur auf dem Rechner gespeichert; Lucent zeigt sie nie wieder."},
+                            {"name": "start", "label": "Gleich starten", "type": "checkbox", "value": "1"}]}]}
+
+
+
 @router.get("/lucent/v1/pages/{pid}/download/{path:path}")
 def page_download(pid: str, path: str, request: Request) -> Response:
     """A new device's file, made from Lucent: once, then it is gone (Lucent passes it only to whom may change Akari)."""
@@ -597,6 +710,9 @@ async def page(pid: str, request: Request) -> dict:
         return await asyncio.to_thread(_page_services, request.query_params.get("v_unit", ""))
     if pid == "vpn":
         return await asyncio.to_thread(_page_vpn)
+    if pid == "stacks":
+        name = request.query_params.get("v_stack", "")
+        return await asyncio.to_thread(_page_stacks, name if stacks.NAME.match(name) else "")
     if pid == "uebersicht":
         return await _page_overview()
     if pid == "konten":
@@ -705,10 +821,47 @@ async def do(pid: str, aid: str, body: DoIn, request: Request) -> dict:
         if pid == "vpn" and aid == "entfernen":
             await asyncio.to_thread(vpn.remove, name)
             return {"notice": f"{name} ist entfernt."}
+        if pid == "stacks":
+            return await asyncio.to_thread(_do_stacks, aid, v, f"{me.name} (Lucent)")
+    except stacks.StackRisk as e:
+        raise HTTPException(422, "Diese Compose-Datei gäbe dem Stack Rechte über den ganzen Rechner: "
+                                 + "; ".join(f"{f.get('service') or '–'}: {f['text']}" for f in e.findings)
+                                 + ". Das lässt sich nur auf dem Rechner selbst erlauben (Docker → Stacks).") from None
+    except stacks.StackError as e:
+        raise HTTPException(422, str(e)) from None
     except accounts.AccountError as e:
         raise HTTPException(422, str(e)) from None
     except (roles.RoleError, host.HostError, services.ServiceError, vpn.VpnError, KeyError) as e:
         raise HTTPException(422, str(e).strip("'") or "Das geht so nicht.") from None
+    raise HTTPException(404, "Diese Aktion gibt es nicht.")
+
+
+def _do_stacks(aid: str, v: dict, by: str) -> dict:
+    name = v.get("name", "")
+    jobs = {"starten": ("up", "startet"), "anhalten": ("down", "hält an"), "neustart": ("restart", "startet neu"),
+            "aktualisieren": ("update", "lädt neue Images und startet neu"), "sichern": ("backup", "sichert")}
+    if aid in jobs:
+        stacks.start(name, jobs[aid][0], by=by)
+        return {"notice": f"{name} {jobs[aid][1]}. Der Stand steht hier gleich."}
+    if aid == "wiederherstellen":
+        stacks.start(name, "restore", v.get("file", ""), by=by)
+        return {"notice": f"{name} wird aus der Sicherung wiederhergestellt."}
+    if aid == "uebernehmen":
+        stacks.adopt(name, by)
+        return {"notice": f"{name} ist jetzt ein Stack. Hat seine Datei Gefahren, startet Akari ihn erst, wenn sie auf dem Rechner erlaubt sind."}
+    if aid == "maint":
+        stacks.start_maint(by)
+        return {"notice": "Akari sieht nach neuen Images; Stacks, die sich selbst aktualisieren, tun es dabei."}
+    if aid == "einschalten":
+        roles.change("container", "add")
+        return {"notice": "apt fügt die Rolle Container-Host hinzu."}
+    if aid == "neu":
+        made = stacks.save(name, v.get("compose", ""), v.get("env", ""), by=by, new=True, from_lucent=True)
+        warn = [f["text"] for f in made["findings"] if f.get("level") == "warn"]
+        if v.get("start") == "1":
+            stacks.start(name, "up", by=by)
+        return {"notice": f"Stack {name} angelegt" + (" und startet" if v.get("start") == "1" else "") + "."
+                          + (f" Hinweise: {'; '.join(warn[:3])}." if warn else "")}
     raise HTTPException(404, "Diese Aktion gibt es nicht.")
 
 

@@ -11,6 +11,8 @@ manager.py). Looking is for everyone; changing needs root (sudo akari ...).
     akari update [status] | check | install | auto on|off
     akari host [name NEW] · akari time [--zone ZONE] [--ntp on|off] · akari keyboard [LAYOUT]
     akari vpn [status] | add NAME [--route lan|all] | remove NAME | set [--endpoint E] [--port P] [--dns D]
+    akari compose [list] | show|set|up|down|restart|update|check|logs|backup|restore|backups|accept|auto|forget NAME | adopt PROJECT | maint
+    akari proxy [list] | add HOST PORT [--tls internal|public] [--access lan|any] | remove HOST | external off|ADDR…
     akari network · akari reboot · akari poweroff
 
 Each prints in the console's language (motd.L) and ends 0 when it did what
@@ -554,8 +556,10 @@ def firewallcmd(args) -> int:
             table([[r["port"], where.get(r["from"], r["from"]), _t(r.get("comment") or ""), L("Rolle", "role") if r.get("role") not in (None, "ssh") else ""]
                    for r in st["open"]], [L("Offen", "Open"), L("Von", "From"), "", ""])
             print(L("Ping: ", "Ping: ") + (L("ja", "yes") if st["ping"] else L("nein", "no")))
-            if st["docker"]:
-                print(f"{motd.DIM}" + L("Docker veröffentlicht Ports an der Firewall vorbei.", "Docker publishes ports past the firewall.") + motd.RESET)
+            if st["container_ports"]:
+                who = {"any": L("überall", "everywhere"), "lan": L("lokales Netz", "local network"), "proxy": "Reverse Proxy", "closed": L("gesperrt", "closed")}
+                table([[p["port"], who.get(p["from"], p["from"]) + ("" if p["own"] else L(" (Standard)", " (default)")), p["container"]]
+                       for p in st["container_ports"]], [L("Container-Port", "Container port"), L("Von", "From"), "Container"])
         if st["pending"]:
             print(L(f"Eine Änderung wartet noch {st['pending']['left']} s: akari firewall keep", f"A change waits {st['pending']['left']} s more: akari firewall keep"))
         return 0
@@ -578,7 +582,19 @@ def firewallcmd(args) -> int:
         elif act == "allow":
             if not args.value:
                 return fail(L("Welcher Port? akari firewall allow 25565/tcp [--from lan]", "Which port? akari firewall allow 25565/tcp [--from lan]"))
-            s["rules"] = [r for r in s["rules"] if r["port"] != firewall.check_rule({"port": args.value})["port"]] + [{"port": args.value, "from": args.source, "comment": args.comment or ""}]
+            s["rules"] = [r for r in s["rules"] if r["port"] != firewall.check_rule({"port": args.value})["port"]] + [{"port": args.value, "from": args.source or "any", "comment": args.comment or ""}]
+        elif act == "container":
+            if not args.value or not args.source:
+                return fail(L("akari firewall container 8080/tcp --from any|lan|proxy|closed|NETZ  ·  container default lan",
+                              "akari firewall container 8080/tcp --from any|lan|proxy|closed|NET  ·  container default lan"))
+            c = dict(s["containers"], ports=dict(s["containers"]["ports"]))
+            if args.value == "default":
+                c["default"] = args.source
+            elif args.source == "default":
+                c["ports"].pop(args.value if "/" in args.value else args.value + "/tcp", None)
+            else:
+                c["ports"][args.value if "/" in args.value else args.value + "/tcp"] = args.source
+            s["containers"] = firewall.check_containers(c)
         elif act == "deny":
             port = firewall.check_rule({"port": args.value or ""})["port"]
             if not any(r["port"] == port for r in s["rules"]):
@@ -787,6 +803,174 @@ def power(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- Compose stacks (stacks.py)
+
+def _findings(found: list[dict]) -> None:
+    for f in found:
+        mark = {"danger": "!!", "warn": " !"}.get(f.get("level"), "  ")
+        print(f"  {mark} {f.get('service') or '–'}: {_t(f.get('text') or '')}")
+
+
+def composecmd(args) -> int:
+    from . import stacks
+    act = args.action or "list"
+    try:
+        if act == "list":
+            ov = stacks.overview()
+            if not ov["installed"]:
+                print(L("Kein Docker Compose: sudo akari role add container", "No Docker Compose: sudo akari role add container"))
+                return 0
+            state = {"running": L("läuft", "running"), "stopped": L("steht", "stopped"), "partial": L("teils", "partly"), "empty": L("leer", "empty")}
+            table([[x["name"], state[x["state"]] + (f" ({x['running']}/{x['total']})" if x["total"] else ""),
+                    ", ".join(x["updates"]) and L("Update: ", "update: ") + ", ".join(x["updates"]) or "",
+                    ("auto " if x["auto_update"] else "") + (L("Sicherung", "backup") if x["backup"] else ""), x["job"] or "", x["dir"]]
+                   for x in ov["stacks"]], ["Stack", L("Zustand", "State"), "", "", L("Aufgabe", "Job"), L("Ordner", "Folder")])
+            if ov["foreign"]:
+                print(L("Von Hand gestartet (akari compose adopt NAME übernimmt):", "Started by hand (akari compose adopt NAME takes it over):"))
+                for x in ov["foreign"]:
+                    print(f"  {x['name']}  {x['running']}/{x['total']}  {x['dir'] or ''}")
+            return 0
+        if act == "maint":
+            if not need_root():
+                return 1
+            if args.here:                      # the timer's unit: run here, not in a unit of its own
+                return stacks.maint()
+            stacks.start_maint(os.environ.get("SUDO_USER", "root"))
+            print(L("Prüft im Hintergrund: akari compose list", "Checking in the background: akari compose list"))
+            return 0
+        if not args.name:
+            print(L("Welcher Stack? akari compose", "Which stack? akari compose") + f" {act} NAME", file=sys.stderr)
+            return 2
+        name = args.name
+        if act == "show":
+            r = stacks.read(name)
+            print(f"{motd.DIM}{r['dir']}/{r['file']}{motd.RESET}")
+            sys.stdout.write(r["compose"])
+            found = stacks.check(name, r["compose"], r["env"], r["dir"])["findings"]
+            if found:
+                print(L("Hinweise:", "Findings:"))
+                _findings(found)
+            return 0
+        if act == "backups":
+            for b in stacks.backups(name):
+                print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(b['at']))}  {b['size'] // 1048576} MB  {b['file']}")
+            return 0
+        if act == "logs":
+            sys.stdout.write(stacks.log(name, args.lines))
+            return 0
+        if not need_root():
+            return 1
+        by = os.environ.get("SUDO_USER", "root")
+        if act == "adopt":
+            stacks.adopt(name, by)
+            print(L(f"{name} ist jetzt ein Stack; seine Dateien bleiben, wo sie sind.", f"{name} is a stack now; its files stay where they are."))
+            return 0
+        if act == "set":
+            if not args.file:
+                return fail(L("Welche Datei? akari compose set NAME compose.yaml [--env .env]", "Which file? akari compose set NAME compose.yaml [--env .env]"))
+            compose = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+            env = Path(args.env).read_text(encoding="utf-8") if args.env else (stacks.read(name)["env"] if name in stacks.load()["stacks"] else "")
+            new = name not in stacks.load()["stacks"]
+            try:
+                r = stacks.save(name, compose, env, by=by, accept=args.accept, new=new)
+            except stacks.StackRisk as e:
+                print(_t(str(e)), file=sys.stderr)
+                _findings(e.findings)
+                print(L(f"Wenn das so sein soll: dasselbe noch einmal mit --accept {e.fingerprint}",
+                        f"If that is meant: the same again with --accept {e.fingerprint}"), file=sys.stderr)
+                return 1
+            if r["findings"]:
+                _findings(r["findings"])
+            print(L(f"Gesichert. Starten: sudo akari compose up {name}", f"Saved. Start: sudo akari compose up {name}"))
+            return 0
+        if act == "accept":
+            r = stacks.read(name)
+            found = stacks.check(name, r["compose"], r["env"], r["dir"])
+            if not stacks.risky(found["findings"]):
+                print(L("Nichts zu erlauben.", "Nothing to allow."))
+                return 0
+            _findings(stacks.risky(found["findings"]))
+            if args.accept != found["fingerprint"]:
+                print(L(f"Das gibt diesem Stack Rechte über den ganzen Rechner. Erlauben: akari compose accept {name} --accept {found['fingerprint']}",
+                        f"That gives this stack power over the whole machine. Allow: akari compose accept {name} --accept {found['fingerprint']}"))
+                return 1
+            stacks.accept(name, args.accept, by)
+            print(L("Erlaubt, bis sich die Datei ändert.", "Allowed, until the file changes."))
+            return 0
+        if act == "auto":
+            what = args.file or ""
+            if what not in ("update", "backup") or args.value not in ("on", "off"):
+                return fail(L("akari compose auto NAME update|backup on|off", "akari compose auto NAME update|backup on|off"))
+            stacks.settings(name, **{("auto_update" if what == "update" else "backup"): args.value == "on"})
+            print(L("Gesichert.", "Saved."))
+            return 0
+        if act == "forget":
+            q = (L(f"Stack {name} anhalten und samt Ordner und Volumes LÖSCHEN? Das geht nicht rückgängig.",
+                   f"Stop stack {name} and DELETE its folder and volumes? This cannot be undone.") if args.delete
+                 else L(f"Stack {name} anhalten und von der Liste nehmen? Dateien und Volumes bleiben.",
+                        f"Stop stack {name} and take it off the list? Files and volumes stay."))
+            if not ask(q, args.yes and not args.delete):
+                print(L("Nichts geändert.", "Nothing changed."))
+                return 1
+            stacks.forget(name, delete=args.delete)
+            print(L("Erledigt.", "Done."))
+            return 0
+        if act == "restore" and not ask(L(f"{name} anhalten und aus {args.file} zurückholen? Was jetzt im Ordner und in den Volumes ist, wird ersetzt.",
+                                          f"Stop {name} and bring it back from {args.file}? What is in its folder and volumes now is replaced."), args.yes):
+            print(L("Nichts geändert.", "Nothing changed."))
+            return 1
+        try:
+            stacks.start(name, act, args.file or "", by)
+        except stacks.StackRisk as e:
+            print(_t(str(e)), file=sys.stderr)
+            _findings(e.findings)
+            print(L(f"Erlauben: sudo akari compose accept {name}", f"Allow: sudo akari compose accept {name}"), file=sys.stderr)
+            return 1
+        print(L(f"Läuft im Hintergrund: journalctl -fu akari-stack-{name}", f"Running in the background: journalctl -fu akari-stack-{name}"))
+    except (stacks.StackError, OSError) as e:
+        return fail(e)
+    return 0
+
+
+# ---------------------------------------------------------------- web addresses (proxy.py)
+
+def proxycmd(args) -> int:
+    from . import proxy
+    act = args.action or "list"
+    try:
+        if act == "list":
+            st = proxy.state()
+            table([[x["url"], str(x["port"]), x["tls"], L("lokal", "local") if x["access"] == "lan" else L("alle", "all"),
+                    (x["target"] or {}).get("container") or L("(kein Container)", "(no container)")]
+                   for x in st["sites"]], [L("Adresse", "Address"), "Port", L("Zertifikat", "Certificate"), L("Wer", "Who"), "Container"])
+            ext = st["external"]
+            print(L("Anderer Reverse Proxy: ", "Other reverse proxy: ") + (", ".join(ext["addresses"]) if ext["on"] else L("keiner", "none")))
+            return 0
+        if not need_root():
+            return 1
+        if act == "add":
+            if not args.host or not args.port:
+                return fail(L("akari proxy add cloud.example.org 8080", "akari proxy add cloud.example.org 8080"))
+            x = proxy.set_site({"host": args.host, "port": args.port, "tls": args.tls, "access": args.access})
+            print(f"https://{x['host']} → 127.0.0.1:{x['port']}")
+            return 0
+        if act == "remove":
+            proxy.remove_site(args.host or "")
+            print(L("Entfernt.", "Removed."))
+            return 0
+        if act == "external":
+            addrs = [a for a in [args.host, args.port, *args.more] if a]
+            if addrs == ["off"]:
+                proxy.set_external({"on": False, "addresses": proxy.load()["external"]["addresses"]})
+            else:
+                proxy.set_external({"on": True, "addresses": addrs})
+            print(L("Gesichert.", "Saved."))
+            return 0
+    except proxy.ProxyError as e:
+        return fail(e)
+    return 0
+
+
 # ---------------------------------------------------------------- the parser
 
 def register(sub) -> dict:
@@ -836,6 +1020,25 @@ def register(sub) -> dict:
     v.add_argument("--dns", help="192.168.1.1")
     v.add_argument("--subnet", help="10.8.0.0/24")
     v.add_argument("-y", "--yes", action="store_true")
+    c = sub.add_parser("compose", help=L("Docker-Stacks: list, show, set, up, down, update, backup, restore, adopt …", "Docker stacks: list, show, set, up, down, update, backup, restore, adopt …"))
+    c.add_argument("action", choices=["list", "show", "set", "up", "down", "restart", "update", "check", "logs", "backup", "backups",
+                                      "restore", "accept", "auto", "forget", "adopt", "maint"], nargs="?", default="list")
+    c.add_argument("name", nargs="?", help=L("der Stack", "the stack"))
+    c.add_argument("file", nargs="?", help=L("set: compose.yaml (- für stdin); restore: die Sicherung; auto: update|backup", "set: compose.yaml (- for stdin); restore: the backup; auto: update|backup"))
+    c.add_argument("value", nargs="?", help="on|off")
+    c.add_argument("--env", help=L("set: die .env-Datei", "set: the .env file"))
+    c.add_argument("--accept", help=L("erlaubt genau die gezeigten Hinweise (ihr Fingerabdruck)", "allows exactly the findings shown (their fingerprint)"))
+    c.add_argument("--delete", action="store_true", help=L("forget: auch Ordner und Volumes löschen", "forget: also delete folder and volumes"))
+    c.add_argument("--here", action="store_true", help=__import__('argparse').SUPPRESS)
+    c.add_argument("-n", "--lines", type=int, default=200)
+    c.add_argument("-y", "--yes", action="store_true")
+    x = sub.add_parser("proxy", help=L("Webadressen für Container: list, add, remove, external", "web addresses for containers: list, add, remove, external"))
+    x.add_argument("action", choices=["list", "add", "remove", "external"], nargs="?", default="list")
+    x.add_argument("host", nargs="?", help="cloud.example.org")
+    x.add_argument("port", nargs="?")
+    x.add_argument("more", nargs="*")
+    x.add_argument("--tls", choices=["internal", "public"])
+    x.add_argument("--access", choices=["lan", "any"], default="lan")
     s = sub.add_parser("service", help=L("Dienste: list, status, start, stop, restart, enable, disable, log", "services: list, status, start, stop, restart, enable, disable, log"))
     s.add_argument("action", choices=["list", "status", "start", "stop", "restart", "enable", "disable", "log"], nargs="?", default="list")
     s.add_argument("name", nargs="?")
@@ -876,12 +1079,12 @@ def register(sub) -> dict:
     b.add_argument("file", nargs="?", help=L("eine .toml-Datei, - für stdin", "a .toml file, - for stdin"))
     b.add_argument("-y", "--yes", action="store_true")
     w = sub.add_parser("firewall", help=L("Firewall: status, on, off, allow PORT, deny PORT, ping on|off", "firewall: status, on, off, allow PORT, deny PORT, ping on|off"))
-    w.add_argument("action", choices=["status", "on", "off", "allow", "deny", "ping", "keep", "revert"], nargs="?", default="status")
+    w.add_argument("action", choices=["status", "on", "off", "allow", "deny", "ping", "container", "keep", "revert"], nargs="?", default="status")
     w.add_argument("value", nargs="?", help="25565/tcp, 8000-8010/udp, on|off")
-    w.add_argument("--from", dest="source", default="any", help=L("any, lan oder ein Netz wie 192.168.1.0/24", "any, lan or a network like 192.168.1.0/24"))
+    w.add_argument("--from", dest="source", default=None, help=L("any, lan oder ein Netz wie 192.168.1.0/24", "any, lan or a network like 192.168.1.0/24"))
     w.add_argument("--comment")
     for c in ("reboot", "poweroff"):
         x = sub.add_parser(c, help=L("neu starten" if c == "reboot" else "ausschalten", "restart" if c == "reboot" else "power off"))
         x.add_argument("-y", "--yes", action="store_true")
-    return {"user": user, "share": share, "vpn": vpncmd, "drive": drive, "service": service, "update": update, "host": hostcmd, "time": timecmd,
+    return {"user": user, "share": share, "vpn": vpncmd, "compose": composecmd, "proxy": proxycmd, "drive": drive, "service": service, "update": update, "host": hostcmd, "time": timecmd,
             "keyboard": keyboardcmd, "network": network, "firewall": firewallcmd, "plan": plancmd, "stack": stackcmd, "fleet": fleetcmd, "reboot": power, "poweroff": power}

@@ -9,8 +9,14 @@ everywhere, from the local network only, or from one network.
 Kept in /etc/akari/firewall.json; from it Akari writes /etc/akari/firewall.nft,
 a table of its own (inet akari) that akari-firewall.service loads with nft.
 Debian's /etc/nftables.conf is left alone. Docker publishes its containers'
-ports past the input chain (through NAT and forwarding), so a firewall here
-does not hide them; the page says so.
+ports past the input chain (through NAT and forwarding): so the table has a
+forward chain of its own for them (Container-Ports), before Docker's. Each
+published port is open from everywhere, the local networks, the reverse proxy
+on another server (proxy.py), one network, or closed; a port nobody set
+follows the default, which is the local networks. It decides only new
+connections that Docker forwards to a container (ct status dnat), from outside
+its bridges; containers among themselves, and the answers, pass. The same
+ports go into the input chain where they are open, for docker-proxy (IPv6).
 
 A change waits to be kept, as the network does (netcfg.py): it is loaded, and
 akari-fw-revert (90 seconds) loads what was there unless keep() comes first."""
@@ -48,12 +54,42 @@ def _run(*cmd: str, timeout: float = 30, stdin: str | None = None) -> subprocess
 # ---------- what is set ----------
 
 def load() -> dict:
-    s = {"on": False, "ping": True, "ssh": True, "rules": []}
+    s = {"on": False, "ping": True, "ssh": True, "rules": [], "containers": {"default": "lan", "ports": {}}}
     with contextlib.suppress(OSError, ValueError):
         d = json.loads(STORE.read_text(encoding="utf-8"))
         if isinstance(d, dict):
             s.update({k: d[k] for k in ("on", "ping", "ssh", "rules") if k in d})
+            if isinstance(d.get("containers"), dict):
+                with contextlib.suppress(FirewallError):
+                    s["containers"] = check_containers(d["containers"])
     return s
+
+
+CONTAINER_FROM = ("any", "lan", "proxy", "closed")
+
+
+def _container_from(v) -> str:
+    v = str(v or "").strip()
+    if v in CONTAINER_FROM:
+        return v
+    try:
+        return str(ipaddress.ip_network(v, strict=False))
+    except ValueError:
+        raise FirewallError("Container-Port: von überall (any), aus dem lokalen Netz (lan), nur vom Reverse Proxy (proxy), "
+                            "gesperrt (closed) oder ein Netz wie 192.168.1.0/24.") from None
+
+
+def check_containers(c: dict) -> dict:
+    default = _container_from(c.get("default") or "lan")
+    if default not in ("any", "lan", "proxy", "closed"):
+        raise FirewallError("Für neue Container-Ports: any, lan, proxy oder closed.")
+    ports = {}
+    for k, v in (c.get("ports") or {}).items():
+        m = re.match(r"^(\d{1,5})/(tcp|udp)$", str(k))
+        if not m or not 0 < int(m[1]) < 65536:
+            raise FirewallError(f"„{k}“ ist kein Port wie 8080/tcp.")
+        ports[f"{int(m[1])}/{m[2]}"] = _container_from(v)
+    return {"default": default, "ports": ports}
 
 
 def _store(s: dict) -> None:
@@ -118,8 +154,56 @@ def text(s: dict) -> str:
         note = (r.get("comment") or "").replace('"', "'")
         for w in where:
             out.append(f"    {w}{proto} dport {port} accept" + (f" comment \"{note}\"" if note else ""))
-    out += ["  }", "}"]
+    c = s.get("containers") or {"default": "lan", "ports": {}}
+    proxies = _proxies()
+    for key, src in sorted(c["ports"].items()):            # docker-proxy (IPv6, or no NAT) comes in here
+        proto, port = key.split("/")[1], key.split("/")[0]
+        for w in _sources(src, proxies):
+            out.append(f"    {w}{proto} dport {port} accept comment \"Container\"")
+    out += ["  }"]
+    out += _forward(c, proxies)
+    out += ["}"]
     return "\n".join(out) + "\n"
+
+
+def _proxies() -> list[str]:
+    with contextlib.suppress(Exception):
+        from . import proxy
+        return proxy.external_addresses()
+    return []
+
+
+def _sources(src: str, proxies: list[str]) -> list[str]:
+    """nft's source matches for a container port's setting ("" is everyone; [] nobody)."""
+    if src == "any":
+        return [""]
+    if src == "lan":
+        return ["ip saddr @lan4 ", "ip6 saddr @lan6 "]
+    if src == "closed":
+        return []
+    nets = proxies if src == "proxy" else [src]
+    out = []
+    for n in nets:
+        net = ipaddress.ip_network(n, strict=False)
+        out.append(f"{'ip' if net.version == 4 else 'ip6'} saddr {net} ")
+    return out
+
+
+def _forward(c: dict, proxies: list[str]) -> list[str]:
+    """The chain for published container ports: before Docker's (priority filter - 5), and a drop here is final."""
+    out = ["  chain forward {", "    type filter hook forward priority filter - 5; policy accept;",
+           "    ct state != new accept", "    ct status dnat jump containers", "  }",
+           "  chain containers {",
+           "    iifname \"docker0\" return comment \"containers among themselves\"", "    iifname \"br-*\" return"]
+    for key, src in sorted(c["ports"].items()):
+        proto, port = key.split("/")[1], key.split("/")[0]
+        for w in _sources(src, proxies):
+            out.append(f"    {w}meta l4proto {proto} ct original proto-dst {port} accept")
+        out.append(f"    meta l4proto {proto} ct original proto-dst {port} drop")
+    for w in _sources(c["default"], proxies):
+        out.append(f"    {w}accept comment \"Container-Ports: Standard\"")
+    out += ["    drop", "  }"]
+    return out
 
 
 # ---------- load, keep, go back ----------
@@ -156,7 +240,8 @@ def change(new: dict) -> dict:
         raise FirewallError("Eine Änderung an der Firewall wartet noch darauf, behalten zu werden.")
     old = load()
     s = {"on": bool(new.get("on", old["on"])), "ping": bool(new.get("ping", old["ping"])), "ssh": bool(new.get("ssh", old["ssh"])),
-         "rules": [check_rule(r) for r in new.get("rules", old["rules"])]}
+         "rules": [check_rule(r) for r in new.get("rules", old["rules"])],
+         "containers": check_containers(new["containers"]) if new.get("containers") is not None else old["containers"]}
     PENDING.parent.mkdir(parents=True, exist_ok=True)
     PENDING.write_text(json.dumps({"old": old, "new": s, "until": time.time() + WAIT}), encoding="utf-8")
     os.chmod(PENDING, 0o600)
@@ -199,10 +284,29 @@ def refresh() -> None:
         _load_nft(text(s))
 
 
+def container_ports(s: dict | None = None) -> list[dict]:
+    """The ports containers publish now, each with who may reach it (its own setting, or the default)."""
+    s = s or load()
+    try:
+        from . import dockersock
+        pub = dockersock.published()
+    except Exception:
+        return []
+    out, seen = [], set()
+    for p in pub:
+        if p["ip"].startswith("127.") or p["ip"] == "::1" or p["port"] in seen:
+            continue                      # only this machine reaches it anyway
+        seen.add(p["port"])
+        own = s["containers"]["ports"].get(p["port"])
+        out.append({**p, "from": own or s["containers"]["default"], "own": own is not None})
+    return out
+
+
 def state() -> dict:
     s = load()
     return {**s, "open": rules(s), "pending": pending(), "nft": str(NFT), "store": str(STORE),
-            "docker": Path("/usr/bin/docker").exists() or Path("/usr/sbin/dockerd").exists()}
+            "docker": Path("/usr/bin/docker").exists() or Path("/usr/sbin/dockerd").exists(),
+            "container_ports": container_ports(s), "proxies": _proxies()}
 
 
 def main() -> None:

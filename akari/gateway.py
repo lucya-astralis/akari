@@ -29,7 +29,7 @@ from starlette.background import BackgroundTask
 from websockets.asyncio.client import unix_connect
 from websockets.exceptions import ConnectionClosed
 
-from . import accounts, agents, auth, avatars, config, console, docker, drives, firewall, fleet, host, lucent, netcfg, plan, roles, services, shares, software, ssh, vpn
+from . import accounts, agents, auth, avatars, config, console, docker, drives, firewall, fleet, host, lucent, netcfg, plan, proxy, roles, services, shares, software, ssh, stacks, vpn
 
 # style-src allows inline styles: xterm.js writes its theme into a <style> element.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -754,6 +754,7 @@ class FirewallIn(BaseModel):
     ping: bool | None = None
     ssh: bool | None = None
     rules: list[dict] | None = None
+    containers: dict | None = None
 
 
 @app.get("/api/firewall")
@@ -1127,6 +1128,189 @@ async def docker_lucent_remove(request: Request) -> dict:
     _admin(request)
     await _dk(docker.remove_lucent())
     return {"ok": True}
+
+
+# ---------- stacks (Compose projects, stacks.py) and web addresses (Caddy, proxy.py) ----------
+
+def _st(fn, *a, **kw):
+    """A stacks.py call: findings an admin must accept come back as 409 with exactly what to show."""
+    try:
+        return fn(*a, **kw)
+    except stacks.StackRisk as e:
+        raise HTTPException(409, {"message": str(e), "findings": e.findings, "fingerprint": e.fingerprint})
+    except (stacks.StackError, OSError) as e:
+        raise HTTPException(400, str(e))
+
+
+class StackIn(BaseModel):
+    compose: str
+    env: str = ""
+    accept: str | None = None
+    new: bool = False
+
+
+class StackCheckIn(BaseModel):
+    name: str
+    compose: str
+    env: str = ""
+
+
+class StackJobIn(BaseModel):
+    arg: str = ""
+
+
+class StackSettingsIn(BaseModel):
+    auto_update: bool | None = None
+    backup: bool | None = None
+
+
+class StackAcceptIn(BaseModel):
+    fingerprint: str
+
+
+class AdoptIn(BaseModel):
+    project: str
+
+
+@app.get("/api/docker/stacks")
+async def stacks_overview(request: Request) -> dict:
+    _admin(request)
+    return {**await asyncio.to_thread(_st, stacks.overview), "maint": await asyncio.to_thread(stacks.maint_running)}
+
+
+@app.post("/api/docker/stacks-check")
+async def stacks_check(body: StackCheckIn, request: Request) -> dict:
+    _admin(request)
+    d = None
+    with contextlib.suppress(stacks.StackError):
+        d = stacks.get(body.name)["dir"]
+    return await asyncio.to_thread(_st, stacks.check, body.name, body.compose, body.env, d)
+
+
+@app.post("/api/docker/stacks-adopt")
+async def stacks_adopt(body: AdoptIn, request: Request) -> dict:
+    acct = _admin(request)
+    return await asyncio.to_thread(_st, stacks.adopt, body.project, acct.name)
+
+
+@app.post("/api/docker/stacks-maint")
+async def stacks_maint(request: Request) -> dict:
+    acct = _admin(request)
+    await asyncio.to_thread(_st, stacks.start_maint, acct.name)
+    return {"ok": True}
+
+
+@app.get("/api/docker/stacks/{name}")
+async def stack_read(name: str, request: Request) -> dict:
+    _admin(request)
+
+    def one():
+        out = stacks.read(name)
+        s = stacks.get(name)
+        try:
+            found = stacks.check(name, out["compose"], out["env"], out["dir"])
+            out["findings"], out["fingerprint"] = found["findings"], found["fingerprint"]
+            out["accepted"] = not stacks.risky(found["findings"]) or s.get("risky_ok") == found["fingerprint"]
+        except stacks.StackError as e:
+            out["findings"], out["fingerprint"], out["accepted"], out["invalid"] = [], "", False, str(e)
+        return {**out, "backups": stacks.backups(name), "job": stacks.job_running(name), "job_log": stacks.job_log(name),
+                "auto_update": bool(s.get("auto_update")), "backup": bool(s.get("backup")), "last": stacks.load()["last"].get(name)}
+    return await asyncio.to_thread(_st, one)
+
+
+@app.put("/api/docker/stacks/{name}")
+async def stack_save(name: str, body: StackIn, request: Request) -> dict:
+    acct = _admin(request)
+    return await asyncio.to_thread(_st, stacks.save, name, body.compose, body.env, by=acct.name, accept=body.accept, new=body.new)
+
+
+@app.post("/api/docker/stacks/{name}/accept")
+async def stack_accept(name: str, body: StackAcceptIn, request: Request) -> dict:
+    acct = _admin(request)
+    return await asyncio.to_thread(_st, stacks.accept, name, body.fingerprint, acct.name)
+
+
+@app.patch("/api/docker/stacks/{name}")
+async def stack_settings(name: str, body: StackSettingsIn, request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(_st, stacks.settings, name, auto_update=body.auto_update, backup=body.backup)
+
+
+@app.delete("/api/docker/stacks/{name}")
+async def stack_forget(name: str, request: Request, delete: bool = False) -> dict:
+    _admin(request)
+    await asyncio.to_thread(_st, stacks.forget, name, delete=delete)
+    return {"ok": True}
+
+
+@app.get("/api/docker/stacks/{name}/logs")
+async def stack_logs(name: str, request: Request, lines: int = 300) -> dict:
+    _admin(request)
+    return {"text": await asyncio.to_thread(_st, stacks.log, name, lines)}
+
+
+@app.get("/api/docker/stacks/{name}/backups/{file}")
+async def stack_backup_file(name: str, file: str, request: Request) -> FileResponse:
+    # a backup holds the stack's .env and its volumes: secrets; admins only, as a download, never shown
+    _admin(request)
+    p = await asyncio.to_thread(_st, stacks.backup_path, name, file)
+    return FileResponse(p, media_type="application/gzip", filename=p.name,
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+@app.post("/api/docker/stacks/{name}/{action}")
+async def stack_job(name: str, action: str, body: StackJobIn, request: Request) -> dict:
+    acct = _admin(request)
+    if action not in stacks.JOBS:
+        raise HTTPException(404)
+    await asyncio.to_thread(_st, stacks.start, name, action, body.arg, acct.name)
+    return {"ok": True}
+
+
+def _px(fn, *a):
+    try:
+        return fn(*a)
+    except (proxy.ProxyError, OSError) as e:
+        raise HTTPException(400, str(e))
+
+
+class SiteIn(BaseModel):
+    host: str
+    port: int
+    tls: str = "internal"
+    access: str = "lan"
+    stack: str = ""
+    old_host: str | None = None
+
+
+class ExternalIn(BaseModel):
+    on: bool
+    addresses: list[str] = []
+
+
+@app.get("/api/docker/proxy")
+async def proxy_state(request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(proxy.state)
+
+
+@app.put("/api/docker/proxy/sites")
+async def proxy_site(body: SiteIn, request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(_px, proxy.set_site, body.model_dump(exclude={"old_host"}), body.old_host)
+
+
+@app.delete("/api/docker/proxy/sites/{host}")
+async def proxy_site_remove(host: str, request: Request) -> dict:
+    _admin(request)
+    await asyncio.to_thread(_px, proxy.remove_site, host)
+    return {"ok": True}
+
+
+@app.put("/api/docker/proxy/external")
+async def proxy_external(body: ExternalIn, request: Request) -> dict:
+    _admin(request)
+    return await asyncio.to_thread(_px, proxy.set_external, body.model_dump())
 
 
 # ---------- the session agent, passed through ----------

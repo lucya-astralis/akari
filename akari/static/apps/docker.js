@@ -1,6 +1,7 @@
 /* Docker: the containers on this machine, for accounts that manage it.
 
-   Overview (the engine, tidy up), Container (grouped by Compose project,
+   Overview (the engine, tidy up), Stacks and Adressen (docker-stacks.js:
+   Compose projects, names with HTTPS), Container (grouped by Compose project,
    start, stop, details with load and logs), a form for a new container,
    Images (pull, remove), Volumes, Networks, and Lucent: lucya.systems'
    management, started through its helper lucya-aio with one click and
@@ -15,7 +16,7 @@
   };
   const STATE = { running: ['läuft', 'ok'], paused: ['pausiert', 'warn'], restarting: ['startet neu', 'warn'], created: ['angelegt', ''], exited: ['beendet', ''], dead: ['tot', 'err'], removing: ['wird entfernt', 'warn'] };
   const badge = s => { const [l, tone] = STATE[s] || [s, '']; return `<span class="f-badge ${tone ? `f-badge--${tone}` : ''}">${esc(t(l))}</span>`; };
-  const PAGES = [['overview', 'Übersicht', 'i-info'], ['containers', 'Container', 'i-box'], ['images', 'Images', 'i-archive'],
+  const PAGES = [['overview', 'Übersicht', 'i-info'], ['stacks', 'Stacks', 'i-grid'], ['containers', 'Container', 'i-box'], ['addresses', 'Adressen', 'i-link'], ['images', 'Images', 'i-archive'],
     ['volumes', 'Volumes', 'i-drive'], ['networks', 'Netzwerke', 'i-net'], ['lucent', 'Lucent', 'i-globe']];
 
   Akari.register('docker', {
@@ -33,8 +34,12 @@
       const main = win.body.querySelector('[data-main]');
       const side = win.body.querySelector('.dk__side');
       let page = args.page || 'overview', st = null, timer = null, detail = null, logTimer = null, alive = true;
+      // Stacks and Adressen (docker-stacks.js) draw and refresh themselves
+      const more = Akari.dockerStacks?.(main, { head: (...a) => head(...a) });
+      const OWN = ['stacks', 'addresses'];
 
       const go = p => {
+        if (OWN.includes(page) && p !== page) more?.leave();
         page = p; detail = null; clearTimeout(logTimer);
         side.querySelectorAll('[data-go]').forEach(a => { a.classList.toggle('is-on', a.dataset.go === p); a.toggleAttribute('aria-current', a.dataset.go === p); });
         main.scrollTop = 0;
@@ -73,6 +78,7 @@
           return;
         }
         if (!st.running) return renderInstall();
+        if (OWN.includes(page)) return more?.render(page);
         if (detail) return renderDetail();
         ({ overview: renderOverview, containers: renderContainers, images: renderImages, volumes: renderVolumes, networks: renderNetworks, lucent: renderLucent, new: renderNew })[page]?.();
         requestAnimationFrame(() => Facet.layout());
@@ -398,7 +404,7 @@
 
       go(page);
       return {
-        close: () => { alive = false; clearTimeout(timer); clearTimeout(logTimer); return true; },
+        close: () => { alive = false; clearTimeout(timer); clearTimeout(logTimer); more?.close(); return true; },
         args(a) { if (a?.page) go(a.page); },
       };
     },

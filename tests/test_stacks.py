@@ -1,0 +1,212 @@
+"""Compose stacks (stacks.py): what the check calls dangerous, that nothing dangerous is saved or started
+without an admin's yes for exactly those findings, and that a restore stays in its place."""
+import io
+import os
+import stat
+import tarfile
+
+import pytest
+
+from akari import stacks
+
+
+def cfg(**svc):
+    return {"services": {"app": {"image": "nginx:1.27", "restart": "unless-stopped", **svc}}}
+
+
+def keys(found, level=None):
+    return {f["key"] for f in found if level is None or f["level"] == level}
+
+
+def test_a_plain_stack_has_nothing_to_say():
+    assert stacks.audit(cfg(ports=[{"published": "8080", "target": 80, "host_ip": "127.0.0.1"}]), "/srv/stacks/web") == []
+
+
+@pytest.mark.parametrize("svc, key", [
+    ({"privileged": True}, "app:privileged"),
+    ({"network_mode": "host"}, "app:network_mode"),
+    ({"pid": "host"}, "app:pid"),
+    ({"cap_add": ["CAP_SYS_ADMIN"]}, "app:cap:SYS_ADMIN"),
+    ({"devices": [{"source": "/dev/sda", "target": "/dev/sda"}]}, "app:devices"),
+    ({"security_opt": ["apparmor:unconfined"]}, "app:secopt:apparmor:unconfined"),
+    ({"volumes": [{"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"}]}, "app:bind:/var/run/docker.sock"),
+    ({"volumes": [{"type": "bind", "source": "/etc", "target": "/host-etc"}]}, "app:bind:/etc"),
+    ({"volumes": [{"type": "bind", "source": "/", "target": "/host"}]}, "app:bind:/"),
+    ({"volumes": [{"type": "bind", "source": "/home/lucy", "target": "/home"}]}, "app:bind:/home/lucy"),
+    ({"volumes": [{"type": "bind", "source": "/srv/backups", "target": "/b"}]}, "app:bind:/srv/backups"),
+])
+def test_what_makes_a_stack_root_on_the_machine_is_a_danger(svc, key):
+    assert key in keys(stacks.audit(cfg(**svc), "/srv/stacks/x"), "danger")
+
+
+def test_folders_of_its_own_and_data_folders_are_fine_others_are_worth_a_word():
+    found = stacks.audit(cfg(volumes=[
+        {"type": "bind", "source": "/srv/stacks/x/data", "target": "/data"},
+        {"type": "bind", "source": "/srv/media", "target": "/media"},
+        {"type": "bind", "source": "/var/www/site", "target": "/site"},
+        {"type": "volume", "source": "db", "target": "/db"}]), "/srv/stacks/x")
+    assert keys(found) == {"app:bind:/var/www/site"} and found[0]["level"] == "warn"
+
+
+def test_open_ports_latest_and_no_restart_are_hints():
+    found = stacks.audit({"services": {"app": {"image": "nginx", "ports": [{"published": "8080", "target": 80}]}}}, "/srv/stacks/x")
+    assert keys(found, "warn") == {"app:port:8080", "app:latest", "app:restart"} and not stacks.risky(found)
+
+
+def test_the_fingerprint_is_the_dangers_only_in_any_order():
+    a = stacks.audit(cfg(privileged=True, network_mode="host"), "/s")
+    b = list(reversed(a)) + [{"level": "warn", "key": "app:latest", "service": "app", "text": ""}]
+    assert stacks.fingerprint(a) == stacks.fingerprint(b)
+    assert stacks.fingerprint(a) != stacks.fingerprint(stacks.audit(cfg(privileged=True), "/s"))
+
+
+def test_env_lines_must_be_name_value():
+    stacks._env_ok("# a comment\nA=1\nexport B_2=x y\n\n")
+    with pytest.raises(stacks.StackError, match="Zeile 2"):
+        stacks._env_ok("A=1\nnot a line\n")
+
+
+@pytest.fixture()
+def place(tmp_path, monkeypatch):
+    monkeypatch.setattr(stacks, "ROOT", tmp_path / "stacks")
+    monkeypatch.setattr(stacks, "STORE", tmp_path / "stacks.json")
+    found = {"findings": []}
+
+    def check(name, compose, env="", stack_dir=None):
+        f = found["findings"]
+        return {"ok": True, "findings": f, "fingerprint": stacks.fingerprint(f), "services": ["app"]}
+    monkeypatch.setattr(stacks, "check", check)
+    return found
+
+
+DANGER = [{"level": "danger", "service": "app", "text": "läuft privilegiert", "key": "app:privileged"}]
+
+
+def test_a_new_stack_is_written_with_its_secrets_for_root_only(place):
+    stacks.save("web", "services: {}\n", "PASS=x\n", by="lucy", new=True)
+    d = stacks.ROOT / "web"
+    assert (d / "compose.yaml").read_text() == "services: {}\n"
+    assert stat.S_IMODE(os.stat(d / ".env").st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(d / "compose.yaml").st_mode) == 0o640
+    assert stat.S_IMODE(os.stat(d).st_mode) == 0o750
+    with pytest.raises(stacks.StackError, match="gibt es schon"):
+        stacks.save("web", "services: {}\n", new=True)
+
+
+def test_dangers_need_exactly_their_fingerprint(place):
+    place["findings"] = DANGER
+    with pytest.raises(stacks.StackRisk) as e:
+        stacks.save("web", "x", new=True)
+    assert e.value.findings == DANGER and e.value.fingerprint
+    with pytest.raises(stacks.StackRisk):
+        stacks.save("web", "x", new=True, accept="0" * 64)
+    stacks.save("web", "x", new=True, accept=e.value.fingerprint)
+    assert stacks.get("web")["risky_ok"] == e.value.fingerprint
+    # the same dangers again: already allowed; a new one: asked again
+    stacks.save("web", "y")
+    place["findings"] = DANGER + [{"level": "danger", "service": "app", "text": "", "key": "app:pid"}]
+    with pytest.raises(stacks.StackRisk):
+        stacks.save("web", "z")
+
+
+def test_from_lucent_dangers_are_refused_even_with_a_fingerprint(place):
+    place["findings"] = DANGER
+    with pytest.raises(stacks.StackRisk) as e:
+        stacks.save("web", "x", new=True, from_lucent=True, accept=stacks.fingerprint(DANGER))
+    assert not e.value.fingerprint
+    assert not (stacks.ROOT / "web").exists()
+
+
+def test_nothing_starts_with_dangers_nobody_allowed(place, monkeypatch):
+    stacks.save("web", "x", new=True)
+    place["findings"] = DANGER                      # the file changed outside the editor
+    monkeypatch.setattr(stacks, "_need", lambda: ["docker", "compose"])
+    with pytest.raises(stacks.StackRisk):
+        stacks.start("web", "up")
+    with pytest.raises(stacks.StackError, match="geändert"):
+        stacks.accept("web", "0" * 64)
+    stacks.accept("web", stacks.fingerprint(DANGER), by="lucy")
+    stacks._gate("web", stacks.get("web"))          # allowed now
+
+
+def test_names_are_plain():
+    for bad in ("", "Web", "../x", "a/b", "-x", "x" * 41):
+        with pytest.raises(stacks.StackError):
+            stacks._name(bad)
+
+
+def test_a_backup_file_name_cannot_point_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.setattr(stacks, "BACKUPS", tmp_path)
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "web-20261206-043000.tar.gz").write_bytes(b"")
+    assert stacks.backup_path("web", "web-20261206-043000.tar.gz").name == "web-20261206-043000.tar.gz"
+    for bad in ("../web/web-20261206-043000.tar.gz", "other-20261206-043000.tar.gz", "web-1.tar.gz"):
+        with pytest.raises(stacks.StackError):
+            stacks.backup_path("web", bad)
+
+
+def _tar(*members):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for m, data in members:
+            t.addfile(m, io.BytesIO(data) if data is not None else None)
+    buf.seek(0)
+    return tarfile.open(fileobj=buf, mode="r:gz")
+
+
+def _file(name, data=b"x", mode=0o644, uid=999):
+    m = tarfile.TarInfo(name)
+    m.size, m.mode, m.uid, m.gid = len(data), mode, uid, uid
+    return m, data
+
+
+def test_a_restore_keeps_owners_but_drops_setuid(tmp_path):
+    t = _tar(_file("volumes/db/data/file", mode=0o4755, uid=os.getuid()))
+    assert stacks._extract(t, "volumes/db", tmp_path) == 1
+    p = tmp_path / "data" / "file"
+    assert p.read_bytes() == b"x"
+    assert stat.S_IMODE(os.stat(p).st_mode) == 0o755
+    assert os.stat(p).st_uid == os.getuid()
+
+
+@pytest.mark.parametrize("member", [
+    lambda: _file("stack/../../evil"),
+    lambda: (_dev("stack/dev"), None),
+])
+def test_a_restore_refuses_what_leaves_its_place_or_is_a_device(tmp_path, member):
+    m, data = member()
+    with pytest.raises(tarfile.FilterError):
+        stacks._extract(_tar((m, data)), "stack", tmp_path / "out")
+    assert not (tmp_path / "evil").exists()
+
+
+def _dev(name):
+    m = tarfile.TarInfo(name)
+    m.type, m.devmajor, m.devminor = tarfile.CHRTYPE, 1, 3
+    return m
+
+
+def test_a_restore_does_not_write_through_a_link_to_elsewhere(tmp_path):
+    out, outside = tmp_path / "out", tmp_path / "outside"
+    outside.mkdir()
+    link = tarfile.TarInfo("stack/link")
+    link.type, link.linkname = tarfile.SYMTYPE, str(outside)
+    with pytest.raises(tarfile.FilterError):
+        stacks._extract(_tar((link, None), _file("stack/link/planted")), "stack", out)
+    assert not (outside / "planted").exists()
+
+
+def test_a_running_job_is_seen_whatever_order_systemctl_prints(monkeypatch):
+    import subprocess
+    out = "Description=akari stack update web\nActiveState=active\n"
+    monkeypatch.setattr(stacks, "_run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, out, ""))
+    assert stacks.job_running("web") == "update"
+    out = "Description=akari stack update web\nActiveState=inactive\n"
+    assert stacks.job_running("web") is None
+
+
+def test_a_failed_pull_is_not_everything_current(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(stacks, "_compose", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", ""))
+    with pytest.raises(stacks.StackError, match="offen"):
+        stacks._check_one("web", {})

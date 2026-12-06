@@ -7,7 +7,9 @@ that was down catches up. Nothing is written while Akari is not paired: no
 one would fetch it.
 
 Who emits: host.py when an apt job ended (a role came or went, updates were
-installed, or that failed), vpn.py when a device came or went, and
+installed, or that failed), vpn.py when a device came or went, stacks.py
+when a stack was updated, has newer images, failed or could not be backed
+up, and
 lucent.py's watch() when a service failed or runs again. This is the core:
 no web stack, the akari command emits too."""
 
@@ -26,7 +28,8 @@ PAIRING = config.SYSTEM / "lucent.json"
 KEEP = 30 * 86400
 MAX = 1000
 TYPES = ("server.role_added", "server.role_removed", "server.role_failed", "server.updates_installed", "server.updates_failed",
-         "service.failed", "service.recovered", "vpn.device_added", "vpn.device_removed")
+         "service.failed", "service.recovered", "vpn.device_added", "vpn.device_removed",
+         "stack.updated", "stack.update_available", "stack.failed", "stack.backup_failed", "container.died", "container.unhealthy")
 
 
 def _paired() -> bool:

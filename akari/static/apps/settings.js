@@ -591,6 +591,19 @@
             ${r.role ? `<span class="f-badge">${esc(Akari.t(r.role === 'ssh' ? 'SSH' : 'Rolle'))}</span>` : `<button class="f-btn f-btn--sm f-btn--ghost" data-fw-drop="${esc(r.port)}" ${fw.pending ? 'disabled' : ''}>${esc(Akari.t('Schließen'))}</button>`}</div>`).join('')
           || `<div class="opt"><span class="opt__txt"><small>${esc(Akari.t('Nichts offen.'))}</small></span></div>`;
         $('[data-fw-docker]', el).hidden = !(fw.on && fw.docker);
+        // the ports containers publish (firewall.py's forward chain): each from everywhere, the LAN, the reverse proxy, or closed
+        const cfrom = f => ({ any: Akari.t('überall'), lan: Akari.t('nur lokales Netz'), proxy: Akari.t('nur Reverse Proxy'), closed: Akari.t('gesperrt') }[f] || f);
+        const cd = $('[data-fw-cdefault]', el); cd.value = fw.containers.default; cd.disabled = !!fw.pending;
+        const opts = cur => ['lan', 'proxy', 'closed', 'any'].map(v => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(cfrom(v))}</option>`).join('')
+          + (['lan', 'proxy', 'closed', 'any'].includes(cur) ? '' : `<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
+        $('[data-fw-cports]', el).innerHTML = fw.container_ports.map(p => `
+          <div class="opt"><span class="opt__txt"><b translate="no">${esc(p.port)}</b><small translate="no">${esc(p.container)}${p.stack ? ` · ${esc(p.stack)}` : ''}${p.own ? '' : ` · ${esc(Akari.t('wie neue'))}`}</small></span>
+            <select class="f-input f-select fw__from" data-fw-cport="${esc(p.port)}" ${fw.pending ? 'disabled' : ''}>
+              <option value="" ${p.own ? '' : 'selected'}>${esc(Akari.t('wie neue'))}</option>${opts(p.own ? p.from : '')}</select></div>`).join('')
+          || `<div class="opt"><span class="opt__txt"><small>${esc(Akari.t('Kein Container veröffentlicht einen Port nach außen.'))}</small></span></div>`;
+        if (fw.containers.default === 'proxy' || fw.container_ports.some(p => p.from === 'proxy')) {
+          if (!fw.proxies.length) $('[data-fw-cports]', el).insertAdjacentHTML('beforeend', `<div class="opt"><span class="opt__txt"><small class="f-status--err">${esc(Akari.t('Kein Reverse Proxy eingetragen (Docker → Adressen): „nur Reverse Proxy“ sperrt damit alles.'))}</small></span></div>`);
+        }
         const box = $('[data-fw-pending]', el), p = fw.pending;
         clearInterval(fwTick);
         if (!p) { box.innerHTML = ''; return; }
@@ -609,6 +622,13 @@
         loadFw();
       };
       el.addEventListener('change', e => {
+        if (fw && e.target.matches('[data-fw-cdefault], [data-fw-cport]')) {
+          const c = { default: fw.containers.default, ports: { ...fw.containers.ports } };
+          if (e.target.matches('[data-fw-cdefault]')) c.default = e.target.value;
+          else if (e.target.value) c.ports[e.target.dataset.fwCport] = e.target.value;
+          else delete c.ports[e.target.dataset.fwCport];
+          return fwChange({ containers: c });
+        }
         const k = e.target.dataset.fw; if (!k || !fw) return;
         fwChange({ [k]: e.target.checked });
       });

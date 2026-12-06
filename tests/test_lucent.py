@@ -52,7 +52,7 @@ def test_only_the_connector_secret_opens_the_api(client, paired, headers):
 def test_the_manifest_names_akari_and_its_pages(client, paired):
     m = client.get("/lucent/v1/manifest", headers=bearer()).json()
     assert m["kind"] == "akari" and m["contract"] == 1 and m["ui_url"] == "https://akari.test"
-    assert [p["id"] for p in m["pages"]] == ["uebersicht", "rollen", "dienste", "vpn", "konten", "system"]
+    assert [p["id"] for p in m["pages"]] == ["uebersicht", "stacks", "rollen", "dienste", "vpn", "konten", "system"]
     assert "server.role_added" in m["events"]["emits"] and any(a["id"] == "restart-failed" for a in m["actions"])
     assert m["icon"].startswith("<svg") and "class=" not in m["icon"]
 
@@ -206,3 +206,32 @@ def test_events_come_from_the_outbox_and_failed_services_are_one(client, paired,
     failed.clear()
     ev = client.get("/lucent/v1/events?after=1", headers=bearer()).json()["events"]
     assert [e["type"] for e in ev] == ["service.recovered"]
+
+
+# ---- stacks ---------------------------------------------------------------------------------
+def test_a_stack_from_lucent_with_dangers_is_refused_and_not_written(client, paired, admin, tmp_path, monkeypatch):
+    from akari import stacks
+    monkeypatch.setattr(stacks, "ROOT", tmp_path / "stacks")
+    monkeypatch.setattr(stacks, "STORE", tmp_path / "stacks.json")
+    danger = [{"level": "danger", "service": "app", "text": "läuft privilegiert", "key": "app:privileged"}]
+    monkeypatch.setattr(stacks, "check", lambda *a, **k: {"findings": danger, "fingerprint": stacks.fingerprint(danger), "services": ["app"]})
+    body = {"values": {"name": "web", "compose": "services: {}", "env": ""}, "by": ADMIN}
+    r = client.post("/lucent/v1/pages/stacks/do/neu", json=body, headers=bearer())
+    assert r.status_code == 422 and "nur auf dem Rechner selbst" in r.json()["detail"] and "privilegiert" in r.json()["detail"]
+    assert not (tmp_path / "stacks" / "web").exists()
+    monkeypatch.setattr(stacks, "check", lambda *a, **k: {"findings": [], "fingerprint": stacks.fingerprint([]), "services": ["app"]})
+    r = client.post("/lucent/v1/pages/stacks/do/neu", json=body, headers=bearer())
+    assert r.status_code == 200 and "web" in r.json()["notice"] and (tmp_path / "stacks" / "web" / "compose.yaml").exists()
+
+
+def test_stack_jobs_from_lucent_need_a_linked_admin(client, paired, monkeypatch):
+    from akari import stacks
+    started = []
+    monkeypatch.setattr(stacks, "start", lambda name, action, arg="", by="": started.append((name, action, by)))
+    monkeypatch.setattr(accounts, "needs_setup", lambda: False)
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: None)
+    body = {"values": {"name": "web"}, "by": ADMIN}
+    assert client.post("/lucent/v1/pages/stacks/do/aktualisieren", json=body, headers=bearer()).status_code == 403
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: SimpleNamespace(name="ada", admin=True))
+    r = client.post("/lucent/v1/pages/stacks/do/aktualisieren", json=body, headers=bearer())
+    assert r.status_code == 200 and started == [("web", "update", "ada (Lucent)")]

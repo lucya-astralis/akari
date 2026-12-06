@@ -1,0 +1,14 @@
+# Akari OS: the night's work for the Docker stacks (stacks.py maint): pull new
+# images for every stack, bring up those that update themselves, back up those
+# that are backed up, keep seven backups each. Started by akari-stacks.timer.
+[Unit]
+Description=Akari OS: Docker stacks, updates and backups
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/run/docker.sock
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/akari compose maint --here
