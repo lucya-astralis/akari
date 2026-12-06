@@ -1814,6 +1814,23 @@ body{ touch-action:manipulation; -webkit-tap-highlight-color:transparent }
 @keyframes wl-hero-in{ from{ opacity:0; transform:scale(.92) } }
 @keyframes wl-hero-word{ from{ opacity:0; transform:translateX(-10px) } }
 
+/* Yuzuki, Akari's OS-tan, on the first page: standing at the right edge, the text beside her */
+.wl{ container-type:inline-size }
+.wl__page[data-id="hallo"]{ position:relative; padding-right:calc(var(--s-7) + 200px) }
+.wl__tan{ position:absolute; right:var(--s-6); bottom:0; width:190px; margin:0; pointer-events:none; user-select:none;
+  animation:wl-tan-in .6s var(--spring) .12s both }
+.wl__tan img{ display:block; width:100%; height:auto; filter:drop-shadow(0 10px 18px rgb(0 0 0 / .18)) }
+.wl__tan figcaption{ position:absolute; top:-34px; right:6px; white-space:nowrap }
+.wl__say{ display:block; padding:var(--s-2) var(--s-3); border-radius:var(--r-card); background:var(--card); border:var(--hair) solid var(--line);
+  font-size:var(--fs-text-sm); font-weight:600; box-shadow:0 4px 14px rgb(0 0 0 / .08); animation:wl-say-in .4s var(--ease-out) .55s both }
+@keyframes wl-tan-in{ from{ opacity:0; transform:translateY(24px) } }
+@keyframes wl-say-in{ from{ opacity:0; transform:translateY(6px) scale(.92) } }
+:root[data-motion="reduced"] .wl__tan, :root[data-motion="reduced"] .wl__say{ animation:none }
+@media (prefers-reduced-motion: reduce){ .wl__tan, .wl__say{ animation:none } }
+@container (max-width: 600px){
+  .wl__page[data-id="hallo"]{ padding-right:var(--s-7) }
+  .wl__tan{ display:none }
+}
 .wl__facts{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--s-3); margin:0 }
 .wl__facts div{ padding:var(--s-3) var(--s-4); border-radius:var(--r-inner); background:var(--card); border:var(--hair) solid var(--line) }
 .wl__facts dt{ font-size:var(--fs-text-sm); color:var(--text-dim) }

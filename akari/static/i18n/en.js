@@ -80,7 +80,7 @@ window.AKARI_EN = {
     'Rechner der Flotte': 'Machines',
     'Ort ändern': 'Change place', 'Wetter für welchen Ort?': 'Weather for which place?', 'Ein Ort, wie auf einer Karte. Gefragt wird Open-Meteo, mit nichts als diesem Namen.': 'A place, as on a map. Open-Meteo is asked, with nothing but this name.', 'Ort': 'Place', 'Übernehmen': 'Apply',
     'Willkommen': 'Welcome', 'Überspringen': 'Skip', 'Nicht mehr anzeigen': 'Don’t show again', 'Los geht’s': 'Let’s go',
-    'Willkommen bei Akari OS': 'Welcome to Akari OS', 'Ein Desktop im Browser, mit einem echten Debian darunter. Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.': 'A desktop in the browser, with a real Debian underneath. Your account is a Linux user with its own home, its own desktops and its own settings.',
+    'Willkommen bei Akari OS': 'Welcome to Akari OS', 'Yuzuki, Akaris OS-tan, winkt': 'Yuzuki, Akari\'s OS-tan, waving', 'Ein Desktop im Browser, mit einem echten Debian darunter. Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.': 'A desktop in the browser, with a real Debian underneath. Your account is a Linux user with its own home, its own desktops and its own settings.',
     'Rechner': 'Machine', 'Angemeldet als': 'Signed in as', 'So findest du dich zurecht': 'Finding your way around',
     'Unten links: angeheftete Apps, alle Apps, Orte und zuletzt Geöffnetes. Tippen sucht.': 'Bottom left: pinned apps, all apps, places and recent files. Typing searches.',
     'Mehrere Arbeitsflächen nebeneinander, jede mit eigenen Fenstern und eigenem Aussehen.': 'Several workspaces side by side, each with its own windows and its own look.',

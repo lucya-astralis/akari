@@ -8,7 +8,7 @@
    mark, whose three rays slide in along their slant. Light or dark, as the
    desktop is.
    A click or a key skips it; with reduced motion there is no scene at all.
-   Then five short pages: what Akari is, finding one's way, the Linux under
+   Then the pages: what Akari is (Yuzuki, Akari's OS-tan, waves from the side), finding one's way, the Linux under
    it, lucya.systems, and making it one's own (accent and light right here).
    The start menu has it too, so it can be opened again. */
 (() => {
@@ -109,7 +109,10 @@
     {
       id: 'hallo', head: () => `<div class="wl__hero">${mark('wl__heromark am')}</div>`,
       title: 'Willkommen bei Akari OS',
-      body: s => `<p class="wl__lead">${t('Dein eigener Server auf Debian, verwaltet im Browser. Und wenn du willst, auch ein PC: Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.')}</p>
+      // Yuzuki, Akari's OS-tan, greets from the side (assets/yuzuki): only here, on the first page
+      body: s => `<figure class="wl__tan"><img src="assets/yuzuki/yuzuki.webp" width="471" height="760" alt="${t('Yuzuki, Akaris OS-tan, winkt')}" draggable="false">
+          <figcaption><span class="wl__say" translate="no">Hi, ${esc(Akari.me?.fullname?.trim().split(' ')[0] || Akari.me?.name || '')}!</span></figcaption></figure>
+        <p class="wl__lead">${t('Dein eigener Server auf Debian, verwaltet im Browser. Und wenn du willst, auch ein PC: Dein Konto ist ein Linux-Benutzer mit eigenem Home, eigenen Desktops und eigenen Einstellungen.')}</p>
         <dl class="wl__facts">
           <div><dt>${t('Version')}</dt><dd translate="no">Akari OS ${esc(s?.version || '')}</dd></div>
           <div><dt>${t('Rechner')}</dt><dd translate="no">${esc(s?.hostname || '–')}</dd></div>
