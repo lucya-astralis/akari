@@ -1,3 +1,28 @@
+akari (1.2.7) trixie; urgency=medium
+
+  * Docker stacks: Compose projects under /srv/stacks, created, edited,
+    started, stopped and updated in Docker → Stacks or with akari compose;
+    a project started by hand is taken over where it is. Before a stack is
+    saved or started Akari checks what it does: whatever would make it root
+    on the machine (privileged, the Docker socket, the host's network, /etc,
+    /home …) needs an admin to allow exactly those findings, never from
+    Lucent.
+  * Image updates every night (akari-stacks.timer): reported, or brought in
+    for stacks that update themselves. Nightly backups of a stack's folder
+    and volumes to /srv/backups/stacks (seven kept), and restoring them.
+  * Docker → Adressen and akari proxy: a name with HTTPS for a container's
+    port through Caddy, for everyone or the local network only; or another
+    server is the reverse proxy, whose forwarded addresses Akari then
+    trusts and nobody else's.
+  * Firewall: container ports. Docker publishes them past the input chain;
+    with the firewall on, each published port is now open to everyone, the
+    local network (the default), the reverse proxy, one network, or closed.
+  * Lucent: a Stacks page (start, stop, update, back up, restore, take over,
+    new stacks without dangers) and events for failed stack jobs, available
+    updates and containers that died or turned unhealthy.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 06 Dec 2026 18:30:59 +0900
+
 akari (1.2.6) trixie; urgency=medium
 
   * New server role VPN (akari-role-vpn): WireGuard, so that phones and
