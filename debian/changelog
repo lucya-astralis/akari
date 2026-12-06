@@ -1,3 +1,21 @@
+akari (1.2.6) trixie; urgency=medium
+
+  * New server role VPN (akari-role-vpn): WireGuard, so that phones and
+    laptops reach the network at home from anywhere. Einstellungen → VPN and
+    akari vpn add a device with a QR code for the WireGuard app, once: Akari
+    keeps only its public key. Each device goes either into the home network
+    only or sends everything through this machine; the firewall opens the
+    VPN's port while the role is there.
+  * Lucent sees more of Akari: pages Rollen (add and remove roles), Dienste
+    (failed services and the roles' ones, restart, log) and VPN, the action
+    "Fehlgeschlagene Dienste neu starten", a warning state while a service
+    has failed, and events (roles, updates, services, VPN devices).
+  * Signing in: the first picture is the account's own desktop. akarid puts
+    the desktop's settings into the page, so nothing waits for them and the
+    desktop no longer fades in on its own after the login screen.
+
+ -- Akari OS <packages@lucya.systems>  Sun, 06 Dec 2026 11:33:21 +0900
+
 akari (1.2.5) trixie; urgency=medium
 
   * Signing in no longer shows the default desktop for a moment before the

@@ -1,2 +1,0 @@
-# a server role: a metapackage that brings its dependencies, and the VPN's helper (roles.py, vpn.py)
-akari-role-vpn: script-in-usr-lib-akari
