@@ -299,6 +299,7 @@ button{ font:inherit; color:inherit }
   .fm__info, .fm__views, [data-act="preview"]{ display:none }
   .fm__search{ width:120px }
   .fm__actions .f-btn{ font-size:0; gap:0; width:32px; padding:0 }
+  .fm__prog-bar{ width:64px }
   .light--max{ display:none }
   .icons{ left:var(--s-5); right:var(--s-5); grid-template-columns:repeat(auto-fill, 88px); justify-content:start }
   .bar__app{ display:none }
@@ -514,10 +515,18 @@ button{ font:inherit; color:inherit }
 .fm__foot{ display:flex; align-items:center; gap:var(--s-4); padding:var(--s-2) var(--s-3) var(--s-2) var(--s-5);
   border-top:var(--hair) solid var(--divider); background:var(--surface-2) }
 .fm__status{ flex:1; min-width:0; color:var(--text-dim); font-size:var(--fs-200); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.fm__prog{ display:flex; align-items:center; gap:var(--s-3); color:var(--text-dim); font-size:var(--fs-200); white-space:nowrap }
-.fm__prog[hidden]{ display:none }
-.fm__prog-bar{ width:120px; height:5px; border-radius:3px; background:var(--surface-3); overflow:hidden }
-.fm__prog-bar i{ display:block; width:0; height:100%; background:var(--acc); transition:width var(--dur-1) linear }
+/* what runs (copy, move, extract, pack, upload): one line each, with a bar and ✕ */
+.fm__progs{ display:flex; flex-direction:column; gap:2px; flex:0 1 380px; min-width:0 }
+.fm__progs[hidden]{ display:none }
+.fm__prog{ display:flex; align-items:center; gap:var(--s-3); min-width:0; color:var(--text-dim); font-size:var(--fs-200); white-space:nowrap }
+.fm__prog .f-btn{ width:24px; height:24px; flex:none }
+.fm__prog-txt{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums }
+.fm__prog-bar{ position:relative; flex:none; width:90px; height:5px; border-radius:3px; background:var(--surface-3); overflow:hidden }
+.fm__prog-bar i{ display:block; width:0; height:100%; background:var(--acc); transition:width var(--dur-2) linear }
+/* while it is not known how much there is (counting, saving): a piece that runs back and forth */
+.fm__prog-bar.is-wait i{ position:absolute; width:35%; animation:fm-wait 1.1s ease-in-out infinite alternate }
+@keyframes fm-wait{ from{ left:-10% } to{ left:75% } }
+@media (prefers-reduced-motion:reduce){ .fm__prog-bar.is-wait i{ animation:none; left:0; width:100%; opacity:.45 } }
 .fm__actions{ display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap; justify-content:flex-end }
 .fm__actions .f-btn svg{ width:15px; height:15px }
 .fm__actions [hidden]{ display:none }

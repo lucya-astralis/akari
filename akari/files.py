@@ -23,6 +23,7 @@ reads text through /api/fs/text as JSON."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import io
 import json
@@ -33,8 +34,12 @@ import shutil
 import stat
 import tarfile
 import tempfile
+import threading
 import time
+import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -42,6 +47,7 @@ from urllib.parse import quote, unquote
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.background import BackgroundTask
 from starlette.datastructures import UploadFile   # what request.form() returns, not fastapi.UploadFile
 
@@ -66,6 +72,26 @@ SAFE = {"X-Content-Type-Options": "nosniff"}
 
 
 # ---------- places ----------
+
+# a network drive whose server went away can block stat() for minutes (a hard NFS mount); what Files asks
+# of a drive itself (is it mounted, how full) gets an answer in time, else "not connected" for a while
+_probes = ThreadPoolExecutor(8, thread_name_prefix="akari-probe")
+_stuck: dict[str, float] = {}
+PROBE_SECONDS = 2.0
+
+
+def _probe(fn, p, default):
+    key = str(p)
+    if _stuck.get(key, 0) > time.monotonic():
+        return default
+    try:
+        return _probes.submit(fn, p).result(PROBE_SECONDS)
+    except FutureTimeout:
+        _stuck[key] = time.monotonic() + 30
+        return default
+    except OSError:
+        return default
+
 
 def _home() -> Path:
     return config.HOME.resolve()
@@ -95,7 +121,7 @@ def roots() -> list[dict]:
             continue
         seen.add(str(p))
         out.append({"kind": kind, "name": str(d["name"]), "path": str(p),
-                    "on": os.path.ismount(p) if kind == "drive" else p.is_dir(), "address": _address(d) if kind == "drive" else ""})
+                    "on": _probe(os.path.ismount, p, False) if kind == "drive" else p.is_dir(), "address": _address(d) if kind == "drive" else ""})
     return out
 
 
@@ -237,10 +263,8 @@ def _entry(p: Path, st: os.stat_result, link: bool, rel: str | None = None) -> d
 
 
 def _df(p: Path) -> dict | None:
-    with contextlib.suppress(OSError):
-        s = os.statvfs(p)
-        return {"total": s.f_blocks * s.f_frsize, "free": s.f_bavail * s.f_frsize}
-    return None
+    s = _probe(os.statvfs, p, None)
+    return {"total": s.f_blocks * s.f_frsize, "free": s.f_bavail * s.f_frsize} if s else None
 
 
 # ---------- looking ----------
@@ -279,7 +303,7 @@ def places(df: bool = False) -> dict:
     trash = 0
     with contextlib.suppress(OSError):
         trash = sum(1 for _ in config.TRASH.iterdir())
-    rs = [r for r in roots() if os.access(r["path"], os.R_OK) or not r["on"]]
+    rs = [r for r in roots() if not r["on"] or os.access(r["path"], os.R_OK)]
     if df:
         rs = [{**r, "df": _df(Path(r["path"])) if r["on"] else None} for r in rs]
     return {"home": mine, "roots": rs, "trash": trash, "df": _df(h)}
@@ -383,6 +407,27 @@ def info(path: str) -> dict:
     return out
 
 
+async def file_chunks(p: Path, start: int, end: int, request: Request):
+    """Bytes start..end of a file, a megabyte at a time, until the reader is gone. Under ASGI 2.4 nobody
+    else notices that: a closed video preview would go on reading a whole film off a network drive."""
+    f = await run_in_threadpool(open, p, "rb")
+    try:
+        await run_in_threadpool(f.seek, start)
+        left, last = end - start + 1, time.monotonic()
+        while left > 0:
+            b = await run_in_threadpool(f.read, min(CHUNK, left))
+            if not b:
+                break
+            left -= len(b)
+            yield b
+            if time.monotonic() - last > 0.25:
+                last = time.monotonic()
+                if await request.is_disconnected():
+                    return
+    finally:
+        f.close()
+
+
 def _ranged(p: Path, kind: str, request: Request, headers: dict) -> Response:
     """A file in pieces (Range), so video and audio can jump."""
     size = p.stat().st_size
@@ -398,21 +443,11 @@ def _ranged(p: Path, kind: str, request: Request, headers: dict) -> Response:
         if start >= size or start > end:
             return Response(status_code=416, headers={"Content-Range": f"bytes */{size}", **headers})
 
-    def chunks():
-        with open(p, "rb") as f:
-            f.seek(start)
-            left = end - start + 1
-            while left > 0:
-                b = f.read(min(CHUNK, left))
-                if not b:
-                    break
-                left -= len(b)
-                yield b
 
     h = {"Accept-Ranges": "bytes", "Content-Length": str(end - start + 1 if size else 0), **headers}
     if partial:
         h["Content-Range"] = f"bytes {start}-{end}/{size}"
-    return StreamingResponse(chunks(), status_code=206 if partial else 200, media_type=kind, headers=h)
+    return StreamingResponse(file_chunks(p, start, end, request), status_code=206 if partial else 200, media_type=kind, headers=h)
 
 
 @router.get("/view")
@@ -430,9 +465,18 @@ def view(path: str, request: Request) -> Response:
     return _ranged(p, kind, request, headers)
 
 
+_thumbs = asyncio.Semaphore(3)
+
+
 @router.get("/thumb")
-def thumb(path: str, size: int = 256) -> Response:
-    """A small picture of a picture, for the grid (Pillow); the browser keeps it while the file is the same."""
+async def thumb(path: str, size: int = 256) -> Response:
+    """A small picture of a picture, for the grid (Pillow); the browser keeps it while the file is the same.
+    A few at a time: a folder of photos must not take every worker while the list itself waits."""
+    async with _thumbs:
+        return await run_in_threadpool(_thumb, path, size)
+
+
+def _thumb(path: str, size: int) -> Response:
     p = target(path)
     if not p.is_file() or p.suffix.lower() not in THUMBS:
         raise HTTPException(415, "Kein Bild.")
@@ -442,6 +486,7 @@ def thumb(path: str, size: int = 256) -> Response:
     try:
         from PIL import Image, ImageOps
         with Image.open(p) as im:
+            im.draft("RGB", (size * 2, size * 2))     # a JPEG decodes at 1/2…1/8 of its size: far faster
             im = ImageOps.exif_transpose(im)
             im.thumbnail((size, size))
             buf = io.BytesIO()
@@ -465,7 +510,18 @@ def download(path: str) -> FileResponse:
                         headers={**SAFE, "Content-Security-Policy": "sandbox"})
 
 
-def _zip_into(out, sources: list[Path]) -> None:
+def _zip_into(out, sources: list[Path], prog: Progress | None = None) -> None:
+    prog = prog or Progress()
+    prog.total = _bytes(sources, prog)
+
+    def put(f: Path, arc: str) -> None:
+        zi = zipfile.ZipInfo.from_file(f, arc)
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        prog.name = f.name
+        with f.open("rb") as src, z.open(zi, "w") as dst:
+            _pump(src, dst, prog)
+        prog.files += 1
+
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for src in sources:
             if src.is_dir() and not src.is_symlink():
@@ -477,9 +533,9 @@ def _zip_into(out, sources: list[Path]) -> None:
                     for n in names:
                         f = b / n
                         if f.is_file() and not f.is_symlink():
-                            z.write(f, (rel / n).as_posix())
+                            put(f, (rel / n).as_posix())
             elif src.is_file():
-                z.write(src, src.name)
+                put(src, src.name)
 
 
 @router.get("/zip")
@@ -553,6 +609,13 @@ async def upload(request: Request, path: str = "") -> dict:
     form = await request.form(max_files=2000, max_fields=4000)
     files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
     rels = [str(x) for x in form.getlist("paths")]
+    try:   # copying out of the spool takes a while for big files: not on the loop, which serves everything else
+        return await run_in_threadpool(_save_uploads, d, files, rels)
+    finally:
+        await form.close()
+
+
+def _save_uploads(d: Path, files: list, rels: list[str]) -> dict:
     saved, made = [], {}
     for i, f in enumerate(files):
         rel = rels[i] if i < len(rels) and rels[i] else (f.filename or "Datei")
@@ -637,13 +700,18 @@ class PasteIn(BaseModel):
 def paste(body: PasteIn) -> dict:
     """Copy or move entries into a folder. A name that is taken gets " (2)";
     a folder never goes into itself; links stay links."""
+    return _paste_plan(body)(Progress())
+
+
+def _paste_plan(body: PasteIn):
+    """Everything checked before anything changes; what is returned does the work, with progress."""
     if body.op not in ("copy", "cut") or not body.paths or len(body.paths) > 2000:
         raise HTTPException(400, "Das geht so nicht.")
     dest = target(body.dest)
     if not dest.is_dir():
         raise HTTPException(404, "Das Ziel ist kein Ordner.")
     _writable(dest)
-    done = []
+    srcs = []
     for rel in body.paths:
         src = place(rel)
         if not (src.exists() or src.is_symlink()) or _is_root(src):
@@ -651,18 +719,45 @@ def paste(body: PasteIn) -> dict:
         real = src.resolve()
         if src.is_dir() and not src.is_symlink() and (dest == real or real in dest.parents):
             raise HTTPException(400, f"„{src.name}“ kann nicht in sich selbst.")
-        if body.op == "cut" and src.parent.resolve() == dest:
-            done.append(src.name)          # already here
-            continue
-        to = _free(dest / src.name)
         if body.op == "cut":
-            shutil.move(str(src), str(to))
-        elif src.is_dir() and not src.is_symlink():
-            shutil.copytree(src, to, symlinks=True)
-        else:
-            shutil.copy2(src, to, follow_symlinks=False)
-        done.append(to.name)
-    return {"done": done}
+            _writable(src.parent)
+        srcs.append(src)
+
+    def run(prog: Progress) -> dict:
+        dev = _probe(os.stat, dest, None)
+        # a move on one file system is a rename: nothing to count; everything else is copied byte by byte
+        heavy = [s for s in srcs if body.op == "copy" or dev is None or s.lstat().st_dev != dev.st_dev]
+        prog.total = _bytes(heavy, prog)
+        prog.items_total = len(srcs)
+        cp = lambda a, b: _copy_file(Path(a), Path(b), prog)     # noqa: E731
+        done = []
+        for src in srcs:
+            prog.check()
+            prog.name = src.name
+            if body.op == "cut" and src.parent.resolve() == dest:
+                done.append(src.name)          # already here
+                prog.items += 1
+                continue
+            to = _free(dest / src.name)
+            try:
+                if body.op == "cut":
+                    shutil.move(str(src), str(to), copy_function=cp)
+                elif src.is_dir() and not src.is_symlink():
+                    shutil.copytree(src, to, symlinks=True, copy_function=cp)
+                elif src.is_symlink():
+                    shutil.copy2(src, to, follow_symlinks=False)
+                else:
+                    cp(src, to)
+            except BaseException:
+                # half a copy is no copy (a move across drives copies first: the original is still whole)
+                if to.exists() or to.is_symlink():
+                    with contextlib.suppress(OSError):
+                        _gone(to)
+                raise
+            done.append(to.name)
+            prog.items += 1
+        return {"done": done}
+    return run
 
 
 # ---------- the trash (freedesktop: files/ and info/*.trashinfo) ----------
@@ -779,6 +874,10 @@ class CompressIn(BaseModel):
 @router.post("/compress")
 def compress(body: CompressIn) -> dict:
     """Entries of one folder into a .zip next to them."""
+    return _compress_plan(body)(Progress())
+
+
+def _compress_plan(body: CompressIn):
     if not body.paths or len(body.paths) > 2000:
         raise HTTPException(400, "Das geht so nicht.")
     sources = [place(x) for x in body.paths]
@@ -789,20 +888,27 @@ def compress(body: CompressIn) -> dict:
     name = _name(body.name) if body.name else (f"{sources[0].name}.zip" if len(sources) == 1 else "Archiv.zip")
     if not name.lower().endswith(".zip"):
         name += ".zip"
-    dest = _free(where / name)
-    tmp = dest.with_name(f".{dest.name}.akari-tmp")
-    try:
-        with tmp.open("wb") as out:
-            _zip_into(out, [s.resolve() if s.is_symlink() else s for s in sources])
-        os.replace(tmp, dest)
-    finally:
-        tmp.unlink(missing_ok=True)
-    return {"path": _rel(dest)}
+
+    def run(prog: Progress) -> dict:
+        dest = _free(where / name)
+        tmp = dest.with_name(f".{dest.name}.akari-tmp")
+        try:
+            with tmp.open("wb") as out:
+                _zip_into(out, [s.resolve() if s.is_symlink() else s for s in sources], prog)
+            os.replace(tmp, dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return {"path": _rel(dest)}
+    return run
 
 
 @router.post("/extract")
 def extract(body: PathIn) -> dict:
     """A .zip or .tar(.gz/.xz/.bz2) into a new folder beside it; nothing may land outside that folder."""
+    return _extract_plan(body)(Progress())
+
+
+def _extract_plan(body: PathIn):
     p = target(body.path)
     if not p.is_file():
         raise HTTPException(404, "Keine Datei.")
@@ -810,21 +916,29 @@ def extract(body: PathIn) -> dict:
     if suf.lower() not in ARCHIVES:
         raise HTTPException(415, "Das kann Dateien nicht entpacken (zip und tar gehen).")
     _writable(p.parent)
+    return lambda prog: _extract(p, stem, suf, prog)
+
+
+def _extract(p: Path, stem: str, suf: str, prog: Progress) -> dict:
+    # progress is how far into the archive file it has read (compressed): known from the start, also for .tar.gz
+    prog.total = p.stat().st_size
+    prog.name = p.name
     dest = _free(p.parent / stem)
     dest.mkdir()
     base = dest.resolve()
     try:
-        if suf.lower() == ".zip":
-            with zipfile.ZipFile(p) as z:
-                for m in z.infolist():
-                    out = (base / m.filename).resolve()
-                    if out != base and base not in out.parents:
-                        raise HTTPException(400, f"„{m.filename}“ will aus dem Ordner hinaus: nicht entpackt.")
-                z.extractall(base)
-        else:
-            with tarfile.open(p) as tf:
-                tf.extractall(base, filter="data")     # no paths out, no devices, no setuid
-    except HTTPException:
+        with io.BufferedReader(_Counted(p, prog), CHUNK) as raw:
+            if suf.lower() == ".zip":
+                with zipfile.ZipFile(raw) as z:
+                    for m in z.infolist():
+                        out = (base / m.filename).resolve()
+                        if out != base and base not in out.parents:
+                            raise HTTPException(400, f"„{m.filename}“ will aus dem Ordner hinaus: nicht entpackt.")
+                    z.extractall(base)
+            else:
+                with tarfile.open(fileobj=raw, mode="r:*") as tf:
+                    tf.extractall(base, filter="data")     # no paths out, no devices, no setuid
+    except (HTTPException, Cancelled):
         shutil.rmtree(dest, ignore_errors=True)
         raise
     except (zipfile.BadZipFile, tarfile.TarError, OSError) as e:
@@ -839,3 +953,184 @@ def extract(body: PathIn) -> dict:
         dest = _free(p.parent / inner[0].name)
         tmp.rename(dest)
     return {"path": _rel(dest)}
+
+
+# ---------- long work in the background, with progress (Kopieren, Verschieben, Entpacken, Packen) ----------
+
+class Cancelled(Exception):
+    pass
+
+
+class Progress:
+    """How far a piece of work is: bytes (done/total), entries (items/items_total), the file at hand.
+    Read by another thread while it runs; plain numbers, so no lock is needed."""
+
+    def __init__(self) -> None:
+        self.total = self.done = self.files = self.items = self.items_total = 0
+        self.name = ""
+        self.counting = False
+        self.cancelled = False
+
+    def check(self) -> None:
+        if self.cancelled:
+            raise Cancelled()
+
+
+def _bytes(paths: list[Path], prog: Progress) -> int:
+    """What copying these would move, links not followed (the first step of a copy: counting)."""
+    prog.counting = True
+    n = 0
+    try:
+        for p in paths:
+            with contextlib.suppress(OSError):
+                st = p.lstat()
+                if not stat.S_ISDIR(st.st_mode):
+                    n += st.st_size if stat.S_ISREG(st.st_mode) else 0
+                    continue
+            for base, _dirs, names in os.walk(p):
+                prog.check()
+                for x in names:
+                    with contextlib.suppress(OSError):
+                        st = os.lstat(os.path.join(base, x))
+                        if stat.S_ISREG(st.st_mode):
+                            n += st.st_size
+    finally:
+        prog.counting = False
+    return n
+
+
+def _pump(src, dst, prog: Progress) -> None:
+    while True:
+        prog.check()
+        b = src.read(CHUNK)
+        if not b:
+            return
+        dst.write(b)
+        prog.done += len(b)
+
+
+def _copy_file(src: Path, dst: Path, prog: Progress) -> None:
+    """shutil.copy2, a megabyte at a time, so it can say how far it is and stop."""
+    prog.name = src.name
+    with src.open("rb") as a, open(dst, "wb") as b:
+        _pump(a, b, prog)
+    shutil.copystat(src, dst)
+    prog.files += 1
+
+
+class _Counted(io.FileIO):
+    """An archive read from disk that tells the progress how far in it is, and stops when asked."""
+
+    def __init__(self, p: Path, prog: Progress) -> None:
+        super().__init__(p, "rb")
+        self.prog = prog
+
+    def readinto(self, b):
+        self.prog.check()
+        n = super().readinto(b)
+        self.prog.done = self.tell()
+        return n
+
+    def read(self, size: int = -1):
+        self.prog.check()
+        b = super().read(size)
+        self.prog.done = self.tell()
+        return b
+
+
+class Job(Progress):
+    def __init__(self, kind: str) -> None:
+        super().__init__()
+        self.id = uuid.uuid4().hex
+        self.kind = kind
+        self.state = "run"          # run, done, error, cancelled
+        self.result: dict | None = None
+        self.error = ""
+        self.started = time.time()
+        self.ended = 0.0
+
+    def view(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "state": self.state, "total": self.total, "done": self.done,
+                "items": self.items, "items_total": self.items_total, "files": self.files, "name": self.name,
+                "counting": self.counting, "result": self.result, "error": self.error,
+                "seconds": round((self.ended or time.time()) - self.started, 1)}
+
+
+_jobs: dict[str, Job] = {}
+_jobs_lock = threading.Lock()
+JOBS_RUNNING_MAX = 8
+JOBS_KEEP = 600             # a finished job is asked for once; after ten minutes it goes
+
+
+def _run_job(job: Job, work) -> None:
+    try:
+        job.result = work(job)
+        job.state = "done"
+    except Cancelled:
+        job.state = "cancelled"
+    except HTTPException as e:
+        job.error, job.state = str(e.detail), "error"
+    except (zipfile.BadZipFile, tarfile.TarError) as e:
+        job.error, job.state = f"Das Archiv lässt sich nicht entpacken: {e}", "error"
+    except shutil.Error as e:
+        bad = e.args[0] if e.args and isinstance(e.args[0], list) else []
+        job.error = f"{len(bad)} Einträge ließen sich nicht kopieren, etwa „{Path(bad[0][0]).name}“." if bad else str(e)
+        job.state = "error"
+    except OSError as e:
+        job.error = f"{e.strerror or e}{f': „{Path(e.filename).name}“' if e.filename else ''}"
+        job.state = "error"
+    except Exception as e:       # noqa: BLE001  (shown, not lost in a thread)
+        job.error, job.state = f"Unerwarteter Fehler: {e}", "error"
+    finally:
+        job.ended = time.time()
+
+
+class JobIn(BaseModel):
+    kind: str                   # paste, extract, compress
+    op: str = "copy"
+    paths: list[str] = []
+    dest: str = ""
+    path: str = ""
+    name: str = ""
+
+
+@router.post("/jobs")
+def job_start(body: JobIn) -> dict:
+    """Start one; everything is checked first (a refusal comes back at once), the work runs in a thread."""
+    if body.kind == "paste":
+        work = _paste_plan(PasteIn(op=body.op, paths=body.paths, dest=body.dest))
+    elif body.kind == "extract":
+        work = _extract_plan(PathIn(path=body.path))
+    elif body.kind == "compress":
+        work = _compress_plan(CompressIn(paths=body.paths, name=body.name))
+    else:
+        raise HTTPException(400, "Das geht so nicht.")
+    now = time.time()
+    with _jobs_lock:
+        for k in [k for k, j in _jobs.items() if j.ended and now - j.ended > JOBS_KEEP]:
+            del _jobs[k]
+        if sum(1 for j in _jobs.values() if j.state == "run") >= JOBS_RUNNING_MAX:
+            raise HTTPException(429, "Es laufen schon viele Vorgänge. Warte, bis einer fertig ist.")
+        job = Job(body.kind)
+        _jobs[job.id] = job
+    threading.Thread(target=_run_job, args=(job, work), name=f"akari-job-{body.kind}", daemon=True).start()
+    return job.view()
+
+
+def _job(id: str) -> Job:      # noqa: A002
+    j = _jobs.get(id)
+    if not j:
+        raise HTTPException(404, "Diesen Vorgang gibt es nicht (mehr).")
+    return j
+
+
+@router.get("/jobs/{id}")
+def job_get(id: str) -> dict:   # noqa: A002
+    return _job(id).view()
+
+
+@router.post("/jobs/{id}/cancel")
+def job_cancel(id: str) -> dict:   # noqa: A002
+    j = _job(id)
+    j.cancelled = True
+    return j.view()

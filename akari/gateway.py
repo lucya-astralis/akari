@@ -1322,8 +1322,28 @@ def _client(uid: int) -> httpx.AsyncClient:
     c = _clients.get(uid)
     if not c or c.is_closed:
         c = _clients[uid] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=str(config.agent_socket(uid))),
-                                              base_url="http://agent", timeout=httpx.Timeout(None, connect=10))
+                                              base_url="http://agent", timeout=httpx.Timeout(None, connect=10, pool=30),
+                                              limits=httpx.Limits(max_connections=200, max_keepalive_connections=20))
     return c
+
+
+async def _relay(resp: httpx.Response, request: Request | None = None):
+    """The agent's answer, piece by piece, for as long as the browser still wants it; closed however it ends.
+
+    Under ASGI 2.4 (uvicorn 0.32, Starlette 0.46) nobody notices a browser that went away: sending into
+    the closed connection is silently dropped, so a video preview that was closed, or a thumbnail
+    scrolled past, kept pulling the whole file through the agent. A few of those on a big file filled
+    the pool to the agent and Dateien (and everything else in the session) stood still. So: ask."""
+    try:
+        last = time.monotonic()
+        async for chunk in resp.aiter_raw():
+            yield chunk
+            if request is not None and time.monotonic() - last > 0.25:
+                last = time.monotonic()
+                if await request.is_disconnected():
+                    return
+    finally:
+        await resp.aclose()
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
@@ -1343,7 +1363,7 @@ async def to_agent(rest: str, request: Request) -> Response:
     except httpx.HTTPError:
         raise HTTPException(502, "Die Sitzung antwortet nicht.")
     out = {k: v for k, v in resp.headers.items() if k in PASS_HEADERS}
-    return StreamingResponse(resp.aiter_raw(), status_code=resp.status_code, headers=out, background=BackgroundTask(resp.aclose))
+    return StreamingResponse(_relay(resp, request), status_code=resp.status_code, headers=out, background=BackgroundTask(resp.aclose))
 
 
 async def _ws_relay(ws: WebSocket, path: str) -> None:

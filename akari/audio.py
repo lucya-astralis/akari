@@ -17,13 +17,14 @@ import mimetypes
 import os
 import re
 import stat
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from . import config
-from .files import _rel, target
+from .files import _rel, file_chunks, target
 
 router = APIRouter(prefix="/api/audio")
 
@@ -205,21 +206,10 @@ def stream(path: str, request: Request) -> Response:
         if start >= size or start > end:
             return Response(status_code=416, headers={"Content-Range": f"bytes */{size}", **HEAD})
 
-    def chunks():
-        with open(p, "rb") as f:
-            f.seek(start)
-            left = end - start + 1
-            while left > 0:
-                b = f.read(min(CHUNK, left))
-                if not b:
-                    break
-                left -= len(b)
-                yield b
-
     headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start + 1), **HEAD}
     if partial:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    return StreamingResponse(chunks(), status_code=206 if partial else 200, media_type=kind, headers=headers)
+    return StreamingResponse(file_chunks(p, start, end, request), status_code=206 if partial else 200, media_type=kind, headers=headers)
 
 
 @router.get("/cover")
@@ -402,8 +392,20 @@ async def sub_stream(id: str, request: Request) -> Response:  # noqa: A002
     async def close():
         await r.aclose()
         await c.aclose()
+
+    async def body():   # stops when the player goes away mid-song (nobody else notices under ASGI 2.4), always closed
+        last = time.monotonic()
+        try:
+            async for chunk in r.aiter_raw():
+                yield chunk
+                if time.monotonic() - last > 0.25:
+                    last = time.monotonic()
+                    if await request.is_disconnected():
+                        return
+        finally:
+            await close()
     out = {k: v for k, v in r.headers.items() if k in ("content-length", "content-range", "accept-ranges")}
-    return StreamingResponse(r.aiter_raw(), status_code=r.status_code, media_type=kind, headers={**out, **HEAD},
+    return StreamingResponse(body(), status_code=r.status_code, media_type=kind, headers={**out, **HEAD},
                              background=BackgroundTask(close))
 
 

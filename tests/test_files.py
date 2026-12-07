@@ -182,3 +182,98 @@ def test_places_say_how_full_they_are_when_asked(fs):
     full = {x["name"]: x for x in c.get("/api/fs/places", params={"df": 1}).json()["roots"]}
     assert full["Fotos"]["df"]["total"] > 0          # a share's folder is there
     assert full["NAS"]["df"] is None                 # a drive that is not mounted says nothing
+
+
+# ---------- jobs: long work in the background, with progress ----------
+
+def _wait(c, id, until=10.0):
+    import time
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < until:
+        j = c.get(f"/api/fs/jobs/{id}").json()
+        if j["state"] != "run":
+            return j
+        time.sleep(0.02)
+    raise AssertionError("the job did not end")
+
+
+def test_a_copy_job_says_how_far_it_is(fs):
+    c, home, nas, _ = fs
+    (home / "Gross").mkdir()
+    (home / "Gross" / "a.bin").write_bytes(b"x" * (3 * files.CHUNK + 5))
+    (home / "Gross" / "b.txt").write_text("b")
+    r = c.post("/api/fs/jobs", json={"kind": "paste", "op": "copy", "paths": ["Gross"], "dest": str(nas)})
+    assert r.status_code == 200, r.text
+    j = _wait(c, r.json()["id"])
+    assert j["state"] == "done" and j["result"] == {"done": ["Gross"]}
+    assert j["total"] == j["done"] == 3 * files.CHUNK + 6 and j["files"] == 2 and j["items"] == 1
+    assert (nas / "Gross" / "a.bin").stat().st_size == 3 * files.CHUNK + 5
+
+
+def test_a_refused_job_is_refused_at_once(fs):
+    c, home, *_ = fs
+    (home / "A").mkdir()
+    r = c.post("/api/fs/jobs", json={"kind": "paste", "op": "copy", "paths": ["A"], "dest": "A"})
+    assert r.status_code == 400
+    assert c.post("/api/fs/jobs", json={"kind": "nope"}).status_code == 400
+
+
+def test_a_cancelled_copy_leaves_nothing_half(fs, monkeypatch):
+    c, home, nas, _ = fs
+    (home / "big.bin").write_bytes(b"x" * (4 * files.CHUNK))
+    slow = files._pump
+
+    def pump(src, dst, prog):          # cancelled after the first megabyte
+        prog.cancelled = True
+        slow(src, dst, prog)
+    monkeypatch.setattr(files, "_pump", pump)
+    r = c.post("/api/fs/jobs", json={"kind": "paste", "op": "copy", "paths": ["big.bin"], "dest": str(nas)})
+    j = _wait(c, r.json()["id"])
+    assert j["state"] == "cancelled"
+    assert not (nas / "big.bin").exists() and (home / "big.bin").exists()
+
+
+def test_a_move_across_drives_copies_then_removes(fs):
+    c, home, nas, _ = fs
+    (home / "M").mkdir()
+    (home / "M" / "x.txt").write_text("x")
+    r = c.post("/api/fs/jobs", json={"kind": "paste", "op": "cut", "paths": ["M"], "dest": str(nas)})
+    j = _wait(c, r.json()["id"])
+    assert j["state"] == "done" and (nas / "M" / "x.txt").read_text() == "x" and not (home / "M").exists()
+
+
+def test_compress_and_extract_as_jobs(fs):
+    c, home, *_ = fs
+    (home / "P").mkdir()
+    (home / "P" / "a.txt").write_text("a" * 5000)
+    r = c.post("/api/fs/jobs", json={"kind": "compress", "paths": ["P"]})
+    j = _wait(c, r.json()["id"])
+    assert j["state"] == "done" and j["result"] == {"path": "P.zip"} and j["done"] == 5000
+    (home / "P").rename(home / "P-alt")
+    j = _wait(c, c.post("/api/fs/jobs", json={"kind": "extract", "path": "P.zip"}).json()["id"])
+    assert j["state"] == "done" and (home / "P" / "a.txt").read_text() == "a" * 5000
+    assert j["done"] == j["total"] == (home / "P.zip").stat().st_size
+    # a .tar.gz too, read through the counting reader
+    import tarfile
+    with tarfile.open(home / "t.tar.gz", "w:gz") as tf:
+        tf.add(home / "P-alt", arcname="T")
+    j = _wait(c, c.post("/api/fs/jobs", json={"kind": "extract", "path": "t.tar.gz"}).json()["id"])
+    assert j["state"] == "done" and (home / "T" / "a.txt").exists()
+
+
+def test_a_broken_archive_job_says_why(fs):
+    c, home, *_ = fs
+    (home / "kaputt.zip").write_bytes(b"not a zip")
+    j = _wait(c, c.post("/api/fs/jobs", json={"kind": "extract", "path": "kaputt.zip"}).json()["id"])
+    assert j["state"] == "error" and "entpacken" in j["error"] and not (home / "kaputt").exists()
+
+
+def test_a_drive_that_does_not_answer_counts_as_gone(fs, monkeypatch):
+    import time
+    files._stuck.clear()
+    monkeypatch.setattr(files, "PROBE_SECONDS", 0.05)
+    assert files._probe(lambda p: time.sleep(0.5) or True, "/mnt/haengt", False) is False
+    t0 = time.monotonic()
+    assert files._probe(lambda p: True, "/mnt/haengt", False) is False      # not asked again for a while
+    assert time.monotonic() - t0 < 0.05
+    files._stuck.clear()

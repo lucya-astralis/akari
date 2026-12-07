@@ -102,7 +102,7 @@
           </div>
           <div class="fm__foot">
             <span class="fm__status" data-status></span>
-            <span class="fm__prog" data-prog hidden><span class="fm__prog-bar"><i data-prog-bar></i></span><span data-prog-txt></span></span>
+            <span class="fm__progs" data-progs hidden aria-live="polite"></span>
             <span class="fm__actions">
               <button class="f-btn f-btn--sm" data-act="restore" hidden><svg><use href="#i-restore"/></svg>Wiederherstellen</button>
               <button class="f-btn f-btn--sm f-btn--danger" data-act="empty" hidden><svg><use href="#i-trash"/></svg>Papierkorb leeren</button>
@@ -614,29 +614,85 @@
         if (inTrash()) await reload();
         changed(TRASH);
       };
-      const busy = async (label, fn) => { q('[data-status]').textContent = t(label); try { await fn(); } catch { status(); } };
-      const compress = () => busy('Packe …', async () => {
-        const es = selected();
-        if (!es.length || !canWrite()) return status();
-        const r = await post('compress', { paths: es.map(e => e.p) });
-        await reload({ select: r.path });
-        changed(path);
-      });
-      const extract = e => busy('Entpacke …', async () => {
-        e = e || selected()[0];
-        if (!e) return status();
-        const r = await post('extract', { path: e.p });
-        await reload({ select: r.path });
-        changed(parent(e.p));
-      });
-      const duplicate = async () => {
+      /* ---------- long work: a job in the agent, a progress line in the foot, cancellable ---------- */
+      const progs = q('[data-progs]');
+      const progRow = (label, cancel) => {
+        const el = document.createElement('span');
+        el.className = 'fm__prog';
+        el.innerHTML = `<span class="fm__prog-bar is-wait"><i></i></span><span class="fm__prog-txt"></span>
+          <button class="f-btn f-btn--ghost f-btn--icon f-btn--sm f-tip" data-tip="${esc(t('Abbrechen'))}" aria-label="${esc(t('Abbrechen'))}"><svg><use href="#i-x"/></svg></button>`;
+        const bar = el.querySelector('.fm__prog-bar'), txt = el.querySelector('.fm__prog-txt'), btn = el.querySelector('button');
+        btn.onclick = ev => { ev.stopPropagation(); btn.disabled = true; txt.textContent = t('Breche ab …'); cancel(); };
+        progs.append(el);
+        progs.hidden = false;
+        return {
+          set(frac, text, more = '') {
+            if (btn.disabled) return;
+            bar.classList.toggle('is-wait', frac == null);
+            bar.firstElementChild.style.width = frac == null ? '' : `${Math.round(Math.min(1, frac) * 100)}%`;
+            txt.textContent = text;
+            el.title = more ? `${text}\n${more}` : text;
+          },
+          done() { el.remove(); progs.hidden = !progs.children.length; },
+        };
+      };
+      // how long is left, from the speed so far (once there is something to go by)
+      const left = (j, frac) => {
+        if (!frac || frac >= 1 || j.seconds < 2) return '';
+        const s = Math.round(j.seconds / frac - j.seconds);
+        return ` · ${s < 60 ? `${t('noch')} ${Math.max(1, s)} s` : `${t('noch')} ${Math.round(s / 60)} min`}`;
+      };
+      const pct = f => `${Math.floor(Math.min(1, f) * 100)} %`;
+      const jobText = (j, label) => {
+        if (j.counting) return `${label} · ${t('zähle …')}`;
+        if (j.total) return `${label} · ${pct(j.done / j.total)}${left(j, j.done / j.total)}`;
+        return j.items_total > 1 ? `${label} · ${j.items} / ${j.items_total}` : `${label} …`;
+      };
+      const jobMore = j => [j.total ? `${Akari.fmtBytes(j.done)} / ${Akari.fmtBytes(j.total)}` : '', j.name].filter(Boolean).join(' · ');
+      const jobFrac = j => j.counting ? null : j.total ? j.done / j.total : j.items_total > 1 ? j.items / j.items_total : null;
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      // runs one; the line shows only for work that takes longer than a moment
+      const job = async (body, label) => {
+        const j0 = await post('jobs', body);
+        let row = null, misses = 0;
+        const t0 = Date.now();
+        try {
+          for (;;) {
+            let j;
+            try { j = await Akari.api(`/api/fs/jobs/${j0.id}`, { quiet: true }); misses = 0; }
+            catch (err) { if (++misses > 20) { Facet.toast(t('Der Vorgang meldet sich nicht mehr.'), { tone: 'err' }); throw err; } await sleep(500); continue; }
+            if (j.state === 'done') return j.result;
+            if (j.state === 'cancelled') { Facet.toast(t('Abgebrochen.')); throw new Error('cancelled'); }
+            if (j.state === 'error') { Facet.toast(j.error || t('Das hat nicht geklappt.'), { tone: 'err' }); throw new Error(j.error); }
+            if (!row && Date.now() - t0 > 400) row = progRow(label, () => post(`jobs/${j0.id}/cancel`).catch(() => {}));
+            row?.set(jobFrac(j), jobText(j, label), jobMore(j));
+            await sleep(row ? 400 : 100);
+          }
+        } finally { row?.done(); }
+      };
+
+      const compress = async () => {
         const es = selected();
         if (!es.length || !canWrite()) return;
+        const where = path;
         try {
-          const r = await post('paste', { op: 'copy', paths: es.map(e => e.p), dest: path });
-          await reload({ select: r.done.map(n => join(path, n)) });
-          changed(path);
+          const r = await job({ kind: 'compress', paths: es.map(e => e.p) }, t('Packe'));
+          if (where === path) await reload({ select: r.path });
+          changed(where);
+        } catch { if (where === path) reload(); }
+      };
+      const extract = async e => {
+        e = e || selected()[0];
+        if (!e) return;
+        try {
+          const r = await job({ kind: 'extract', path: e.p }, `${t('Entpacke')} „${e.name}“`);
+          if (parent(e.p) === path) await reload({ select: r.path });
+          changed(parent(e.p));
         } catch {}
+      };
+      const duplicate = () => {
+        const es = selected();
+        if (es.length && canWrite()) move('copy', es.map(e => e.p), path);
       };
 
       // Akari's file clipboard, shared by every Dateien window; the paths also go
@@ -650,13 +706,13 @@
       };
       const move = async (op, paths, dest) => {
         if (!paths.length) return null;
+        const what = paths.length === 1 ? `„${base(paths[0])}“` : count(paths.length, 'Eintrag', 'Einträge');
         try {
-          q('[data-status]').textContent = t(op === 'copy' ? 'Kopiere …' : 'Verschiebe …');
-          const r = await post('paste', { op, paths, dest });
+          const r = await job({ kind: 'paste', op, paths, dest }, `${t(op === 'copy' ? 'Kopiere' : 'Verschiebe')} ${what}`);
           await (dest === path ? reload({ select: r.done.map(n => join(dest, n)) }) : reload());
           changed(dest, ...(op === 'cut' ? new Set(paths.map(parent)) : []));
           return r;
-        } catch { status(); return null; }
+        } catch { reload(); changed(dest); return null; }
       };
       const paste = async (into = path) => {
         const c = window.AkariFileClip;
@@ -667,24 +723,26 @@
       Akari.on('fileclip', () => { if (win.body.isConnected) mark(); });
 
       /* ---------- upload, with progress ---------- */
-      const prog = q('[data-prog]');
       const send = (files, dest = path) => new Promise(res => {
         if (!files.length) return res();
         const fd = new FormData();
         files.forEach(([f, rel]) => { fd.append('files', f, f.name); fd.append('paths', rel || f.name); });
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/fs/upload?path=${encodeURIComponent(dest)}`);
-        const txt = q('[data-prog-txt]'), bar = q('[data-prog-bar]');
-        prog.hidden = false;
-        txt.textContent = `Lade ${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} hoch …`;
+        const label = `${t('Lade hoch')}: ${files.length === 1 ? `„${files[0][0].name}“` : count(files.length, 'Datei', 'Dateien')}`;
+        const row = progRow(label, () => xhr.abort());
+        row.set(null, `${label} …`);
+        const t0 = Date.now();
         xhr.upload.onprogress = ev => {
           if (!ev.lengthComputable) return;
-          bar.style.width = `${Math.round(ev.loaded / ev.total * 100)}%`;
-          txt.textContent = `${Akari.fmtBytes(ev.loaded)} / ${Akari.fmtBytes(ev.total)}`;
+          const f = ev.loaded / ev.total;
+          row.set(f >= 1 ? null : f, f >= 1 ? `${label} · ${t('speichere …')}` : `${label} · ${pct(f)}${left({ seconds: (Date.now() - t0) / 1000 }, f)}`,
+            `${Akari.fmtBytes(ev.loaded)} / ${Akari.fmtBytes(ev.total)}`);
         };
+        let aborted = false;
+        xhr.onabort = () => { aborted = true; Facet.toast(t('Hochladen abgebrochen.')); };
         xhr.onloadend = async () => {
-          prog.hidden = true;
-          bar.style.width = '0';
+          row.done();
           let data = null;
           try { data = JSON.parse(xhr.responseText); } catch {}
           if (xhr.status === 401) location.reload();
@@ -692,7 +750,7 @@
             Akari.notify(`${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} hochgeladen.`);
             await (dest === path ? reload({ select: (data?.saved || []).map(n => join(dest, n)) }) : reload());
             changed(dest);
-          } else Facet.toast(typeof data?.detail === 'string' ? data.detail : `${t('Hochladen fehlgeschlagen')} (${xhr.status || t('keine Verbindung')})`, { tone: 'err' });
+          } else if (!aborted) Facet.toast(typeof data?.detail === 'string' ? data.detail : `${t('Hochladen fehlgeschlagen')} (${xhr.status || t('keine Verbindung')})`, { tone: 'err' });
           res();
         };
         xhr.send(fd);
