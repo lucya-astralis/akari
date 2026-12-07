@@ -1,8 +1,8 @@
 # Each package's own version. A package goes up only in a release that changed
 # something in it (tools/release.py decides and writes this file); its version
 # is then that release's. debian/changelog's version is the Akari OS release.
-akari                 1.2.7
-akari-web             1.2.8
+akari                 1.2.9
+akari-web             1.2.9
 akari-server          1.2.1
 akari-shell           1.2.1
 akari-desktop         1.2.2

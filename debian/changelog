@@ -1,3 +1,17 @@
+akari (1.2.9) trixie; urgency=medium
+
+  * Dateien no longer hangs: a closed video preview or a thumbnail scrolled
+    past used to go on pulling the whole file through the session (nobody
+    noticed the browser had gone), and a few of them stalled everything.
+    Streams now stop when nobody reads them; uploads are saved off the
+    event loop, thumbnails are made a few at a time, and a network drive
+    that does not answer counts as disconnected instead of blocking.
+  * Dateien: copying, moving, duplicating, extracting and compressing run in
+    the background with a progress line each (percent, time left, cancel);
+    uploads show theirs the same way and can be cancelled.
+
+ -- Akari OS <packages@lucya.systems>  Mon, 07 Dec 2026 18:48:09 +0900
+
 akari (1.2.8) trixie; urgency=medium
 
   * Willkommen: Yuzuki, Akari's OS-tan, waves from the side of the first
