@@ -287,7 +287,7 @@
           }
         }
         if (b.dataset.deskAct === 'remove') {
-          const ok = await Akari.ask({ title: `„${d.name}“ entfernen?`, text: 'Seine Apps werden beendet, sein Firefox-Profil und sein Aussehen gelöscht. Die Dateien im Home bleiben.', ok: 'Entfernen', danger: true });
+          const ok = await Akari.ask({ title: `„${d.name}“ entfernen?`, text: 'Seine Apps werden beendet, sein Browser mit Tabs und Verlauf und sein Aussehen gelöscht. Die Dateien im Home bleiben.', ok: 'Entfernen', danger: true });
           if (!ok) return;
           await Akari.api(`/api/desktops/${d.id}`, { method: 'DELETE' }).catch(() => {});
         }

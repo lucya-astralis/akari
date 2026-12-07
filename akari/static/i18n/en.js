@@ -1,6 +1,38 @@
 /* AKARI: English. Keys are the German texts as they appear; rules cover texts with values in them. */
 window.AKARI_EN = {
   exact: {
+    // the Browser
+    'Browser': 'Browser',
+    'Tabs': 'Tabs',
+    'Neuer Tab': 'New tab',
+    'Vorwärts': 'Forward',
+    'Suchen oder Adresse eingeben': 'Search or enter address',
+    'Seite': 'Page',
+    'Tab schließen': 'Close tab',
+    'Laden abbrechen': 'Stop loading',
+    'Dieser Tab ist abgestürzt.': 'This tab crashed.',
+    'Die Seite möchte eine Datei von dir.': 'The page wants a file from you.',
+    'Die Seite möchte Dateien von dir.': 'The page wants files from you.',
+    'Datei wählen …': 'Choose file …',
+    'Browser startet …': 'Starting Browser …',
+    'Der Browser ist in einem anderen Tab geöffnet.': 'The browser is open in another tab.',
+    'Der Browser ließ sich nicht starten.': 'The browser could not be started.',
+    'Verbindung zum Browser verloren …': 'Lost the connection to the browser …',
+    'Die Seite sagt': 'The page says',
+    'Antwort': 'Answer',
+    'Diese Seite verlassen?': 'Leave this page?',
+    'Was du eingegeben hast, geht vielleicht verloren.': 'What you entered may be lost.',
+    'Verlassen': 'Leave',
+    'Neu laden ohne Cache': 'Reload without cache',
+    'Adresse kopieren': 'Copy address',
+    'Downloads öffnen': 'Open Downloads',
+    'Duplizieren': 'Duplicate',
+    'Andere Tabs schließen': 'Close other tabs',
+    'Link in neuem Tab öffnen': 'Open link in new tab',
+    'Link-Adresse kopieren': 'Copy link address',
+    'Bild in neuem Tab öffnen': 'Open image in new tab',
+    'Bildadresse kopieren': 'Copy image address',
+    'Chromium ist nicht installiert.': 'Chromium is not installed.',
     // Docker → Stacks, Adressen (apps/docker-stacks.js), Firewall → Container-Ports
     'Stacks': 'Stacks', 'Adressen': 'Addresses', 'Neuer Stack': 'New stack', 'ungesund': 'unhealthy', 'aktualisiert sich': 'updates itself', 'nachts gesichert': 'backed up nightly', 'Docker Compose fehlt. Es kommt mit der Rolle Container-Host (docker-compose).': 'Docker Compose is missing. It comes with the Container host role (docker-compose).', 'Compose-Projekte: eine Datei beschreibt die Container einer App. Akari prüft sie, startet, aktualisiert und sichert sie.': 'Compose projects: one file describes the containers of an app. Akari checks it, starts, updates and backs it up.', 'Noch keine Stacks. Lege einen an oder übernimm ein Compose-Projekt, das schon läuft.': 'No stacks yet. Create one or take over a Compose project that already runs.', 'Von Hand gestartet': 'Started by hand', 'Übernehmen lässt die Dateien, wo sie sind: Akari prüft die Datei, zeigt den Stack hier und kann ihn aktualisieren und sichern.': 'Taking over leaves the files where they are: Akari checks the file, shows the stack here and can update and back it up.', 'Container ohne Compose laufen außerdem; sie stehen unter Container.': 'containers without Compose run as well; they are under Containers.', 'Keine Hinweise.': 'No findings.', 'Gefahr': 'Danger', 'Hinweis': 'Note', 'Ich habe das geprüft: Dieser Stack bekommt damit Rechte über den ganzen Rechner.': 'I have checked this: this stack gets power over the whole machine with it.', 'Kleinbuchstaben, Ziffern, - und _. Der Ordner wird /srv/stacks/NAME.': 'Lower-case letters, digits, - and _. The folder becomes /srv/stacks/NAME.', 'Prüfen': 'Check', 'Zuletzt fehlgeschlagen': 'Last failed', 'Die Datei hat Gefahren, die noch niemand erlaubt hat: Akari startet den Stack erst danach. Unten prüfen.': 'The file has dangers nobody has allowed yet: Akari starts the stack only after that. Check below.', 'Neuere Images sind da für': 'Newer images are here for', 'Keine Container: noch nicht gestartet.': 'No containers: not started yet.', 'Pflege': 'Care', 'Aktualisiert sich selbst': 'Updates itself', 'Nachts neue Images laden und den Stack damit neu starten. Ohne das meldet Akari Updates nur (auch an Lucent).': 'Pull new images at night and restart the stack with them. Without this Akari only reports updates (to Lucent too).', 'Nachts sichern': 'Back up at night', 'Hält den Stack kurz an und sichert Ordner und Volumes nach /srv/backups/stacks; die letzten sieben bleiben.': 'Stops the stack briefly and backs up its folder and volumes to /srv/backups/stacks; the last seven are kept.', 'Compose-Datei': 'Compose file', 'Sicherungen': 'Backups', 'Eine Sicherung enthält die .env und alle Daten: Sie bleibt auf diesem Rechner, nur für Konten, die verwalten.': 'A backup holds the .env and all data: it stays on this machine, only for accounts that manage.', 'Jetzt sichern': 'Back up now', 'Container-Ausgabe': 'Container output', 'Variablen': 'variables', 'Geheimnisse wie Passwörter gehören hierher, nicht in die Compose-Datei. Nur root kann die Datei lesen.': 'Secrets like passwords belong here, not in the Compose file. Only root can read this file.', 'Prüft …': 'Checking …', 'Prüft und sichert …': 'Checking and saving …', 'Erst die Gefahren prüfen und ausdrücklich erlauben.': 'First check the dangers and allow them explicitly.', 'Der Stack ist angelegt. Starten, wenn alles passt.': 'The stack is created. Start it when everything fits.', 'Gesichert. Neu starten oder aktualisieren übernimmt es.': 'Saved. Restarting or updating applies it.', 'übernehmen?': '— take over?', 'Die Dateien bleiben, wo sie sind. Akari prüft die Compose-Datei; hat sie Gefahren, startet Akari den Stack erst, wenn sie erlaubt sind (er läuft bis dahin weiter wie bisher).': 'The files stay where they are. Akari checks the Compose file; if it has dangers, Akari starts the stack only once they are allowed (until then it keeps running as before).', 'Wiederherstellen?': 'Restore?', 'Der Stack wird angehalten; sein Ordner und seine Volumes werden durch den Stand der Sicherung ersetzt': 'The stack is stopped; its folder and its volumes are replaced by the state of the backup', 'Nach Updates sehen': 'Look for updates', 'Gefahren erlauben …': 'Allow dangers …', 'Von der Liste nehmen …': 'Take off the list …', 'Löschen …': 'Delete …', 'Erlaubt, bis sich die Datei ändert.': 'Allowed, until the file changes.', 'Hält den Stack an und löscht seinen Ordner und seine Volumes, also alle Daten. Sicherungen bleiben. Das lässt sich nicht rückgängig machen.': 'Stops the stack and deletes its folder and its volumes, that is all its data. Backups stay. This cannot be undone.', 'Zum Bestätigen den Namen eintippen': 'Type the name to confirm', 'von der Liste nehmen?': '— take off the list?', 'Hält den Stack an. Ordner, Volumes und Sicherungen bleiben.': 'Stops the stack. Folder, volumes and backups stay.', 'Von der Liste nehmen': 'Take off the list', 'läuft teilweise': 'partly running', 'steht': 'stopped', 'nicht gestartet': 'not started', 'arbeitet …': 'working …', 'startet …': 'starting …', 'hält an …': 'stopping …', 'startet neu …': 'restarting …', 'aktualisiert …': 'updating …', 'sucht Updates …': 'looking for updates …', 'sichert …': 'backing up …', 'stellt wieder her …': 'restoring …', 'Update einspielen': 'Apply update', 'Images aktualisieren': 'Update images', 'Ein Name mit HTTPS für die Web-App eines Containers: cloud.example.org statt 192.168.1.10:8080.': 'A name with HTTPS for a container\'s web app: cloud.example.org instead of 192.168.1.10:8080.', 'Adressen brauchen Caddy, das mit der Rolle Desktop kommt.': 'Addresses need Caddy, which comes with the Desktop role.', 'kein Container auf diesem Port': 'no container on this port', 'eigenes Zertifikat': 'own certificate', 'alle': 'everyone', 'Noch keine Adressen.': 'No addresses yet.', 'Neue Adresse': 'New address', 'Der Name muss auf diesen Rechner zeigen (DNS oder Router).': 'The name must point to this machine (DNS or router).', 'Container-Port': 'Container port', 'Der Port, den der Container auf diesem Rechner veröffentlicht. Am sichersten nur für diesen Rechner: "127.0.0.1:8080:80" in der Compose-Datei.': 'The port the container publishes on this machine. Safest for this machine only: "127.0.0.1:8080:80" in the Compose file.', 'Zertifikat': 'Certificate', 'Let\'s Encrypt (öffentlicher Name, Ports 80 und 443 von außen erreichbar)': 'Let\'s Encrypt (public name, ports 80 and 443 reachable from outside)', 'Eigenes (Heimnetz; Browser warnen, bis Akaris Zertifikat vertraut ist)': 'Own (home network; browsers warn until Akari\'s certificate is trusted)', 'Nur das lokale Netz': 'Only the local network', 'Alle, auch aus dem Internet': 'Everyone, from the internet too', 'Ein anderer Server ist der Reverse Proxy': 'Another server is the reverse proxy', 'Anfragen kommen über einen anderen Server': 'Requests come through another server', 'Nginx Proxy Manager, Traefik oder ein anderer Akari leitet weiter. Akari glaubt dann nur ihm, wer wirklich fragt; in der Firewall lassen sich Container-Ports nur für ihn öffnen.': 'Nginx Proxy Manager, Traefik or another Akari forwards. Akari then trusts only it about who is really asking; in the firewall container ports can be opened for it alone.', 'Seine Adressen': 'Its addresses', 'Eine je Zeile, höchstens ein /24. Dort als Ziel eintragen': 'One per line, at most a /24. Enter as the target there', 'Container-Ports in der Firewall': 'Container ports in the firewall', 'Caddy prüft …': 'Caddy is checking …', 'Die Adresse ist da. Das erste Zertifikat kann eine Minute dauern.': 'The address is there. The first certificate can take a minute.', 'Gesichert.': 'Saved.', 'Der Container läuft weiter; nur der Name führt nicht mehr hin.': 'The container keeps running; only the name no longer leads to it.', 'nur Reverse Proxy': 'reverse proxy only', 'gesperrt': 'closed', 'wie neue': 'like new ones', 'Kein Container veröffentlicht einen Port nach außen.': 'No container publishes a port to the outside.', 'Kein Reverse Proxy eingetragen (Docker → Adressen): „nur Reverse Proxy“ sperrt damit alles.': 'No reverse proxy entered (Docker → Addresses): "reverse proxy only" closes everything that way.', 'Container-Ports': 'Container ports', 'Neue Container-Ports': 'New container ports', 'Was ein Container veröffentlicht und hier nicht eigens steht.': 'What a container publishes and is not listed here on its own.', 'Ports, die Docker nur für diesen Rechner veröffentlicht (127.0.0.1:…), stehen nicht hier: sie sind von außen nie erreichbar. „Reverse Proxy“ ist der andere Server aus Docker → Adressen.': 'Ports Docker publishes for this machine only (127.0.0.1:…) are not listed: they are never reachable from outside. "Reverse proxy" is the other server from Docker → Addresses.',
     // Docker (apps/docker.js)
@@ -87,7 +119,8 @@ window.AKARI_EN = {
     'Kontrollzentrum': 'Control centre', 'Rechts in der Leiste: hell oder dunkel, Akzent, Nicht stören, Musik.': 'On the right of the taskbar: light or dark, accent, do not disturb, music.',
     'Apps per Rechtsklick anheften, per Ziehen sortieren. Größe und Lage unter Einstellungen.': 'Pin apps with a right click, sort them by dragging. Size and position in Settings.',
     'Ein echtes Linux darunter': 'A real Linux underneath', 'zsh mit powerlevel10k, im Browser und über SSH. Auch an der Konsole des Rechners.': 'zsh with powerlevel10k, in the browser and over SSH. At the machine’s console too.',
-    'Programme': 'Programs', 'Linux-Programme wie Firefox laufen als Fenster. Wer verwaltet, installiert weitere mit apt.': 'Linux programs like Firefox run as windows. Accounts that manage install more with apt.',
+    'Programme': 'Programs', 'Linux-Programme wie GIMP laufen als Fenster. Wer verwaltet, installiert sie mit apt.': 'Linux programs like GIMP run as windows. Accounts that manage install them with apt.',
+    'Akaris eigener Browser, mit Chromium darunter: Tabs, Downloads nach Downloads.': 'Akari’s own browser, with Chromium underneath: tabs, downloads into Downloads.',
     'Akari und Debian halten sich über apt aktuell: Einstellungen → Updates.': 'Akari and Debian stay up to date through apt: Settings → Updates.', 'Ansehen': 'Show',
     'Teil von lucya.systems': 'Part of lucya.systems', 'Die Verwaltung von lucya.systems: ein Konto für alle Tools, Zustand und Konten auf einen Blick, ein Store für mehr.': 'The management of lucya.systems: one account for every tool, state and accounts at a glance, a store for more.',
     'Container neben dem Desktop verwalten, und Lucent mit einem Klick auf diesem Rechner einrichten.': 'Manage containers next to the desktop, and set up Lucent on this machine with one click.',
@@ -174,7 +207,7 @@ window.AKARI_EN = {
     'Noch einmal': 'Try again', 'Verbinde …': 'Connecting …', 'Programm nach vorn holen': 'Bring a program to the front',
     'Programme beenden?': 'Quit programs?', 'Beenden': 'Quit',
     // apps
-    'Dateien': 'Files', 'Terminal': 'Terminal', 'Editor': 'Editor', 'Einstellungen': 'Settings', 'Firefox': 'Firefox',
+    'Dateien': 'Files', 'Terminal': 'Terminal', 'Editor': 'Editor', 'Einstellungen': 'Settings',
     'XTerm': 'XTerm', 'Linux-Apps': 'Linux apps', 'Aktivität': 'Activity', 'Auslastung': 'Performance',
     // settings
     'Einstellungen suchen': 'Search settings', 'Konto': 'Account', 'Bereiche': 'Sections', 'Darstellung': 'Appearance',
@@ -267,8 +300,9 @@ window.AKARI_EN = {
     'Schreibtisch & Leiste': 'Desktop & taskbar', 'Leiste': 'Taskbar', 'Position': 'Position', 'Position der Leiste': 'Taskbar position',
     'Unten': 'Bottom', 'Oben': 'Top', 'Größe der Leiste': 'Taskbar size', 'Die Leiste erscheint, wenn der Zeiger an den Rand kommt.': 'The taskbar appears when the pointer reaches the edge.',
     'Leiste automatisch ausblenden': 'Hide the taskbar automatically', 'Gewechselt wird über den Namen in der Leiste.': 'Switch with the name in the taskbar.',
-    'Jeder Desktop hat eigene Fenster, eigene laufende Apps, ein eigenes Firefox-Profil und sein eigenes Aussehen. Gewechselt wird über den Namen in der Leiste.':
-      'Every desktop has its own windows, running apps, Firefox profile and look. Switch with the name in the taskbar.',
+    'Jeder Desktop hat eigene Fenster, eigene laufende Apps, einen eigenen Browser mit seinen Tabs und sein eigenes Aussehen. Gewechselt wird über den Namen in der Leiste.':
+      'Every desktop has its own windows, running apps, its own browser with its tabs, and its own look. Switch with the name in the taskbar.',
+    'Seine Apps werden beendet, sein Browser mit Tabs und Verlauf und sein Aussehen gelöscht. Die Dateien im Home bleiben.': 'Its apps will end; its browser with tabs and history and its look are deleted. The files in the home stay.',
     'Verfügbar': 'Available', 'Aus': 'Off', 'Fehlt': 'Missing', 'Terminal öffnen': 'Open terminal',
     'Akari OS ist ein Debian. Konten, die verwalten, installieren Programme mit sudo und apt im Terminal, mit ihrem Passwort.':
       'Akari OS is a Debian. Admin accounts install programs with sudo and apt in the terminal, with their password.',
@@ -418,6 +452,14 @@ window.AKARI_EN = {
     "Hochladen ging nicht": "Upload failed",
   },
   rules: [
+    [/^(.+) sagt$/, '$1 says'],
+    [/^Lädt herunter: (.+)$/, 'Downloading: $1'],
+    [/^Heruntergeladen nach Downloads: (.+)$/, 'Downloaded to Downloads: $1'],
+    [/^Download fehlgeschlagen: (.+)$/, 'Download failed: $1'],
+    [/^Lädt (\d+) von (\d+): (.+) …$/, 'Uploading $1 of $2: $3 …'],
+    [/^Lädt (.+) …$/, 'Uploading $1 …'],
+    [/^Nach „(.+)“ suchen$/, 'Search for “$1”'],
+    [/^Mehr als (\d+) Tabs gehen nicht\.$/, 'No more than $1 tabs.'],
     [/^Neuer Tab \((.+)\)$/, 'New tab ($1)'],
     [/^„(.+)“ gibt es nicht mehr\.$/, '“$1” no longer exists.'],
     [/^„(.+)“ gibt es nicht\.$/, '“$1” does not exist.'],

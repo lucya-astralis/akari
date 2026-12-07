@@ -17,13 +17,14 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from . import audio, config, desktops, display, files, media, sshkeys, stats, system, term, weather
+from . import audio, browser, config, desktops, display, files, media, sshkeys, stats, system, term, weather
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     config.ensure_user_dirs()
     yield
+    await browser.stop_all()
     await display.stop_all()
     await media.stop_all()
     term.hangup_all()
@@ -33,6 +34,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.include_router(system.router)
 app.include_router(desktops.router)
 app.include_router(files.router)
+app.include_router(browser.router)
 app.include_router(display.router)
 app.include_router(display.events)
 app.include_router(term.router)

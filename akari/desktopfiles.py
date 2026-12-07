@@ -24,7 +24,7 @@ THEMES = ["hicolor", "Adwaita", "breeze", "Papirus", "default"]
 SIZES = ["scalable", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32"]
 FIELD = re.compile(r"%[fFuUdDnNickvm]")
 # programs Akari already has a place for, and entries that are not apps
-SKIP = {"firefox-esr", "debian-xterm", "debian-uxterm", "python3", "python3.13"}
+SKIP = {"chromium", "debian-xterm", "debian-uxterm", "python3", "python3.13"}
 # the settings of other desktops: they configure KDE or GNOME, not Akari
 OTHER_DESKTOPS = {"KDE", "GNOME", "XFCE", "LXQt", "MATE", "Cinnamon", "X-XFCE-SettingsDialog"}
 DESKTOP = "Akari"

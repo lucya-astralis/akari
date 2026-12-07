@@ -3,7 +3,7 @@
    Every visible text, placeholder, aria-label, tooltip (data-tip) and title
    is looked up as it appears, including what apps add later (a
    MutationObserver), first exactly, then by the patterns for texts with
-   values in them ("Firefox läuft"). Code that builds text itself calls
+   values in them ("Browser läuft"). Code that builds text itself calls
    AkariI18n.t(). Anything inside [translate="no"] stays as it is: file and
    folder names, user and desktop names, terminal output.
 

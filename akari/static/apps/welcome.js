@@ -141,7 +141,8 @@
       id: 'linux', title: 'Ein echtes Linux darunter',
       body: () => `<ul class="wl__list">
         ${item('i-term', 'Terminal', 'zsh mit powerlevel10k, im Browser und über SSH. Auch an der Konsole des Rechners.', go('terminal', 'Öffnen'))}
-        ${item('i-window', 'Programme', 'Linux-Programme wie Firefox laufen als Fenster. Wer verwaltet, installiert weitere mit apt.')}
+        ${item('i-globe', 'Browser', 'Akaris eigener Browser, mit Chromium darunter: Tabs, Downloads nach Downloads.', go('browser', 'Öffnen'))}
+        ${item('i-window', 'Programme', 'Linux-Programme wie GIMP laufen als Fenster. Wer verwaltet, installiert sie mit apt.')}
         ${item('i-refresh', 'Updates', 'Akari und Debian halten sich über apt aktuell: Einstellungen → Updates.', go('settings', 'Ansehen', '{"page":"software"}'))}
       </ul>`,
     },

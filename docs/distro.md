@@ -188,7 +188,7 @@ Gelernt dabei:
 ### Phase 2: Pakete, Paketquelle, Identität
 - `debian/` im Akari-Repo, gebaut mit dpkg-buildpackage, geprüft mit lintian:
   - `akari` (akarid, Agent, Weboberfläche, systemd-Units, PAM-Datei),
-  - `akari-desktop` (Metapaket: akari, TigerVNC, matchbox, noVNC, Firefox ESR,
+  - `akari-desktop` (Metapaket: akari, TigerVNC, matchbox, noVNC, Chromium,
     Schriften, zsh, fastfetch, openssh-server, sudo, playerctl,
     Netzwerk-Werkzeuge, Caddy, Gast-Werkzeuge),
   - `akari-shell` (zsh-Einstellungen, oh-my-zsh und powerlevel10k auf festen

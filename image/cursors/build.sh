@@ -1,5 +1,5 @@
 #!/bin/sh
-# Das Akari-Cursor-Set als Xcursor-Thema für die Linux-Apps (Firefox, xterm …).
+# Das Akari-Cursor-Set als Xcursor-Thema für die Linux-Apps (xterm, GIMP …).
 # Quelle sind dieselben SVGs wie im Browser (akari/static/assets/cursors) samt
 # hotspots.txt; jede Form wird in 24, 32 und 48 Pixeln gerastert, der Hotspot
 # mitskaliert. Danach bekommen die Namen, die X und GTK erwarten, Verweise.

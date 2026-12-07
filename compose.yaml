@@ -19,7 +19,7 @@
 #   SYS_CHROOT       sshd's privilege separation (only used when SSH is on)
 #   AUDIT_WRITE      sshd and sudo write logins to the kernel audit, else they refuse
 #   FSETID, SETFCAP  dpkg keeps setuid bits and file capabilities of the packages it installs
-# And shm_size: Firefox needs more than Docker's 64 MB of /dev/shm.
+# And shm_size: Chromium (the Browser) needs more than Docker's 64 MB of /dev/shm.
 #
 # Without sudo (read-only root, no setuid): docker compose -f compose.yaml -f compose.locked.yaml up -d
 services:

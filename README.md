@@ -6,7 +6,7 @@ Akari OS ist ein Server auf Debian 13 (trixie), den man ganz im Browser verwalte
 was er tut (Rollen wie Container-Host oder Dateiserver), seine Dienste, Updates,
 Konten und den Rechner selbst. Die Oberfläche ist einfach, die Verwaltung
 vollständig, gebaut in [Facet](../facet). Dieselbe Oberfläche ist auch ein Desktop
-mit Fenstern, Terminal, Dateien, Musik und Linux-Programmen: so kann der Server
+mit Fenstern, Terminal, Dateien, Browser, Musik und Linux-Programmen: so kann der Server
 auch als PC dienen. Teil von lucya.systems; Lucent kann ihn mitverwalten, Akari OS
 braucht es nicht.
 
@@ -16,7 +16,9 @@ braucht es nicht.
   Server (Server-Manager), Dienste mit Protokoll, Updates mit apt, Konten, Name,
   Zeit, Tastatur, Netzwerk. Alles im Browser, nichts davon verlangt die Konsole.
 - **Auch ein PC.** Der Desktop im Browser gehört dazu und ist vorinstalliert: jedes
-  Konto hat seine eigenen Desktops, Linux-Programme laufen als Fenster.
+  Konto hat seine eigenen Desktops, Linux-Programme laufen als Fenster. Zum
+  Surfen hat Akari einen eigenen Browser: Chromium läuft auf dem Server ohne
+  Bildschirm, Tabs, Adressleiste, Dialoge und Downloads sind Akaris Oberfläche.
 - **Auch ohne Oberfläche.** Die Oberfläche im Browser ist selbst eine Rolle,
   *Desktop*, und lässt sich entfernen. Dann verwaltet `akari` den Rechner an der
   Konsole und über SSH: ein Manager im Vollbild (Maus und Tastatur) und Befehle für
@@ -30,7 +32,7 @@ braucht es nicht.
 | `akari-server` | Werkzeuge und Einstellungen für einen Server: fail2ban, zram, BBR, Journal, Editor, git, curl, Netzwerk-Werkzeuge, Netzlaufwerke (SMB, NFS, iSCSI) | immer |
 | `akari-shell` | zsh mit oh-my-zsh, powerlevel10k und fastfetch; Microsoft Edit (`msedit`) als Editor | immer |
 | `akari-web` | akarid, die Anmeldung, die Sitzungen, die Oberfläche, Caddy | Rolle *Desktop* |
-| `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Firefox, Schriften) | vorinstalliert |
+| `akari-desktop` | die Rolle *Desktop*: `akari-web` und der PC-Teil (TigerVNC, Chromium für den Browser, Schriften) | vorinstalliert |
 | `akari-role-*` | die übrigen Rollen: `container` (Docker, Compose), `files` (Samba), `vpn` (WireGuard) | wählbar |
 
 ### Versionen
@@ -151,7 +153,7 @@ Browser ──► akarid (root im Container, 6 Capabilities)
 ## Konten und Trennung
 
 - Jedes Konto ist ein Linux-Benutzer (UID ab 1000) mit Home `/data/homes/<name>` (0700).
-- Alles, was ein Konto startet, läuft unter seiner UID: Shell, Firefox, Dateioperationen.
+- Alles, was ein Konto startet, läuft unter seiner UID: Shell, Browser, Dateioperationen.
 - Ein Display einer Linux-App ist nur für seinen Besitzer erreichbar: VNC über einen
   Unix-Socket mit 0600, X nur mit MIT-Cookie.
 - **Benutzer wechseln** beendet nur die Sitzung im Browser, die Apps laufen weiter.
@@ -163,8 +165,8 @@ Browser ──► akarid (root im Container, 6 Capabilities)
 
 Ein Konto kann mehrere Desktops haben ("Arbeit", "Spielwiese"). Nach dem
 Passwort fragt der Login-Bildschirm, welcher; mit nur einem geht es direkt
-hinein. Jeder Desktop hat eigene laufende Apps, ein eigenes Firefox-Profil und
-ein eigenes Aussehen (`~/.config/akari/desktops/<id>/`). Oben rechts steht der
+hinein. Jeder Desktop hat eigene laufende Apps, einen eigenen Browser (Profil und
+Tabs) und ein eigenes Aussehen (`~/.config/akari/desktops/<id>/`). Oben rechts steht der
 Name; ein Klick darauf wechselt, die Apps laufen weiter. **Desktop beenden**
 beendet nur seine Apps.
 
@@ -357,7 +359,7 @@ root darf nicht. Die Host-Schlüssel liegen in `/data/system/ssh/`.
 
 Die anderen Tools laufen unter aio ohne Capabilities. Akari OS braucht als
 Login-Manager sieben (`compose.yaml`): SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE,
-KILL und SYS_CHROOT (für sshd). Dazu `shm_size: 512m` für Firefox und ein tmpfs auf
+KILL und SYS_CHROOT (für sshd). Dazu `shm_size: 512m` für Chromium (den Browser) und ein tmpfs auf
 `/run` für sshd. Das muss die aio-Vorlage für Akari bekommen.
 
 Weiterhin: Root-Dateisystem nur lesbar, kein `apt install` zur Laufzeit,

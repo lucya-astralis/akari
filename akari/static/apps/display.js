@@ -1,7 +1,7 @@
 /* Linux apps in Akari windows.
 
    Two kinds:
-   - an app from the dock (Firefox, XTerm): the workspace starts it on a
+   - an app from the dock (XTerm): the workspace starts it on a
      display of its own (/api/display/<app>); closing the window ends it.
    - the desktop's default display ("Linux-Apps"): every terminal has DISPLAY
      set to it, so anything started there with a window shows up here. The
@@ -13,8 +13,8 @@
    follows the window's size. A running app survives a reload. */
 import RFB from '/vendor/novnc/core/rfb.js';
 
-const ICONS = { firefox: 'i-globe', desktop: 'i-window' };
-const ART = { firefox: 'web', xterm: 'xterm', desktop: 'window' };
+const ICONS = { desktop: 'i-window' };
+const ART = { xterm: 'xterm', desktop: 'window' };
 const ready = Akari.ready ? Promise.resolve() : new Promise(res => Akari.on('ready', res));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -28,7 +28,7 @@ const register = app => app.terminal
   : Akari.register(`x:${app.id}`, {
   title: app.title, comment: app.comment, keywords: app.keywords, img: app.icon, icon: ICONS[app.id] || 'i-window',
   art: app.icon ? null : (ART[app.id] || app.art || 'window'), multi: !app.single,
-  size: [1120, 720], order: app.id.startsWith('d:') ? 95 : 40, desk: app.id === 'firefox',
+  size: [1120, 720], order: app.id.startsWith('d:') ? 95 : 40,
   dock: !app.id.startsWith('d:') && app.id !== 'desktop' && !app.extra, launch: app.id !== 'desktop', extra: app.extra,
   create(win, args) {
     const isDefault = app.id === 'desktop';

@@ -75,20 +75,21 @@ Depends: ${misc:Depends},
          wmctrl,
          playerctl,
          xdg-utils,
-         firefox-esr,
+         chromium,
          xterm,
          fonts-noto-core,
          fonts-dejavu-core,
          fonts-noto-color-emoji,
          fonts-jetbrains-mono,
          fonts-noto-cjk
-Recommends: firefox-esr-l10n-de
+Recommends: chromium-l10n
 Description: Akari OS's Desktop role: the browser interface and the PC on top
  Installed by default, and a role like any other: taken away in the
  Server-Manager or with akari role remove desktop, it leaves a server managed
  with the akari command. It brings akari-web (akarid, the sign-in, the
  administration and the desktop in the browser), the display stack for Linux
- apps (TigerVNC, matchbox), Firefox ESR and fonts with CJK.
+ apps (TigerVNC, matchbox), Chromium for Akari's own Browser and fonts
+ with CJK.
  .
  It also has the Akari cursor theme for X, made from the same pictures the
  browser shows, and makes it the default.

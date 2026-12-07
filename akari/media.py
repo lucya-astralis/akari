@@ -1,7 +1,7 @@
 """What plays on a desktop, for the media section in the taskbar. Runs in the agent.
 
-Linux players announce themselves over D-Bus (MPRIS): Firefox does for every
-tab with sound, so do mpv, VLC, Spotify. Each desktop gets a session bus of
+Linux players announce themselves over D-Bus (MPRIS): mpv, VLC, Spotify and
+other programs with sound. Each desktop gets a session bus of
 its own (a socket in the user's 0700 run folder), and every app and terminal
 started on that desktop gets its address. playerctl follows the players on it;
 what it reports goes to the desktop's page as an event "media", and the

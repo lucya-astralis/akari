@@ -256,10 +256,10 @@
      cannot change the machine, with the PC. Apps that are not here (a role taken away, or
      not for this account) drop out. */
   const START_LISTS = {
-    admin: { pins: ['roles', 'services', 'files', 'terminal', 'x:firefox', 'settings'],
+    admin: { pins: ['roles', 'services', 'files', 'terminal', 'browser', 'settings'],
              desk: ['roles', 'services', 'docker', 'files', 'terminal', 'settings'] },
-    user: { pins: ['files', 'terminal', 'editor', 'music', 'firefox', 'settings'],
-            desk: ['files', 'terminal', 'x:firefox', 'settings'] },
+    user: { pins: ['files', 'terminal', 'editor', 'music', 'browser', 'settings'],
+            desk: ['files', 'terminal', 'browser', 'settings'] },
   };
   const defaults = () => START_LISTS[Akari.me?.admin ? 'admin' : 'user'];
   // once (1.1): lists that still hold only what the PC-first defaults put there go back to
@@ -1246,7 +1246,7 @@
   };
 
   /* ---------- what plays: the media section in the status pill ----------
-     The players on this desktop (Firefox, mpv, Spotify …) report over MPRIS;
+     The players on this desktop (mpv, Spotify …) report over MPRIS;
      the workspace pushes "media" whenever that changes. Hidden while nothing
      plays or pauses. */
   /* Two sources: players on the desktop's Linux side (MPRIS, pushed as "media")
@@ -1291,8 +1291,8 @@
     if (!playing) return;
     if (playing.local) return appControl?.(action);
     if (action === 'show') {
-      // to the window the sound comes from: Firefox's own, else the desktop's Linux apps
-      const w = (/firefox/i.test(playing.player) && ofApp('x:firefox')[0]) || ofApp('x:desktop')[0]
+      // to the window the sound comes from: the desktop's Linux apps
+      const w = ofApp('x:desktop')[0]
         || [...WINS].filter(x => x.app.startsWith('x:')).sort((x, y) => y.z - x.z)[0];
       return w && focus(w);
     }

@@ -90,7 +90,7 @@ def window(kind: str) -> str:
                 '<div class="srow"><span>Licht von</span><span class="seg"><i>Links</i><i class="on">Rechts</i><i>Beide</i></span></div>'
                 '<div class="srow"><span>Logo</span><span class="seg"><i>Keins</i><i class="on">Akari</i><i>lucya</i></span></div></div></div></div>')
     if kind == "web":
-        return (f'<div class="mwin mwin--web">{dots}<span class="mwin__title">Firefox</span>'
+        return (f'<div class="mwin mwin--web">{dots}<span class="mwin__title">Browser</span>'
                 '<div class="mwin__body"><div class="wtabs"><i class="on">lucya.systems</i><i>Neuer Tab</i></div>'
                 '<div class="wurl">lucya.systems</div><div class="wpage"><i class="wh"></i><i class="wl"></i><i class="wl s"></i>'
                 '<span class="wcards"><i></i><i></i><i></i></span></div></div></div>')
@@ -120,7 +120,7 @@ def mini(look: dict, cls: str = "") -> str:
     icons = ""
     if look.get("icons", True):
         icons = '<div class="mini__icons">' + "".join(f'<span>{app(a)}<small>{n}</small></span>' for a, n in
-                                                       (("web", "Firefox"), ("terminal", "Terminal"), ("files", "Dateien"), ("settings", "Einstellungen"))) + "</div>"
+                                                       (("web", "Browser"), ("terminal", "Terminal"), ("files", "Dateien"), ("settings", "Einstellungen"))) + "</div>"
     return (f'<div class="mini f-nova look look--{look["scheme"]} {mode and "look--" + mode} {"look--plain" if look.get("plain") else ""} {cls}" '
             f'style="{style}" data-side="{look.get("side", "left")}" data-logo="{look.get("logo", "none")}" data-top="{1 if look.get("top") else 0}">'
             f'{logo}{widgets}{icons}{window(look.get("win", ""))}{bar(look)}</div>')
@@ -181,7 +181,7 @@ STAGE2_RAW = f"""
 </figure>
 
 <figure class="tile feat feat--apps" style="grid-area:c">
-  <div class="feat__head"><span class="eyebrow">Linux-Apps</span><h3>Firefox, Konsole, GIMP als Fenster</h3>
+  <div class="feat__head"><span class="eyebrow">Linux-Apps</span><h3>Konsole, GIMP, LibreOffice als Fenster</h3>
   <p>Jede App auf einem eigenen Display, gestreamt in ein Akari-Fenster. Zwischenablage in beide Richtungen.</p></div>
   <div class="mini mini--flat f-nova look look--light" style="--tint-h:250" data-side="left">{window("web")}</div>
 </figure>
@@ -229,7 +229,7 @@ STAGE2_RAW = f"""
 
 <figure class="tile feat feat--desks" style="grid-area:j">
   <div class="feat__head"><span class="eyebrow">Getrennte Desktops</span><h3>Arbeit hier, Spiel dort</h3></div>
-  <div class="desks"><span class="on"><b>Arbeit</b><small>Firefox läuft</small></span><span><b>Abends</b><small>zuletzt heute 21:40</small></span><span><b>Studio</b><small>zuletzt 18. Nov.</small></span></div>
+  <div class="desks"><span class="on"><b>Arbeit</b><small>Browser läuft</small></span><span><b>Abends</b><small>zuletzt heute 21:40</small></span><span><b>Studio</b><small>zuletzt 18. Nov.</small></span></div>
 </figure>
 
 <figure class="tile feat feat--accent" style="grid-area:k">

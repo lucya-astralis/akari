@@ -21,7 +21,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       # the display stack for GUI apps: one Xvnc per app, a window manager, X cookies
       tigervnc-standalone-server matchbox-window-manager x11-xserver-utils xauth dbus-x11 \
       # the apps
-      firefox-esr firefox-esr-l10n-de xterm \
+      xterm \
+      # Akari's own Browser: Chromium, headless, Akari draws everything around the page
+      chromium chromium-l10n \
       fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji fonts-jetbrains-mono \
       # the front ends, served as Debian ships them
       libjs-xterm novnc \

@@ -34,7 +34,6 @@ router = APIRouter(prefix="/api/display")
 
 # The apps Akari knows how to start. Only these: the browser names an id, never a command.
 APPS: dict[str, dict] = {
-    "firefox": {"title": "Firefox", "cmd": ["firefox-esr"], "single": True},
     # Akari has its own terminal: XTerm only shows when "Alle Programme zeigen" is on
     "xterm": {"title": "XTerm", "cmd": ["xterm", "-fa", "JetBrains Mono,DejaVu Sans Mono", "-fs", "11"], "single": False, "extra": True},
 }
@@ -226,10 +225,6 @@ async def launch(app: str, body: LaunchIn, request: Request) -> dict:
             if s.app == app and s.desktop == did:
                 return {"id": s.id, "app": app, "title": spec["title"], "running": True}
     cmd = list(spec["cmd"])
-    if app == "firefox":    # each desktop its own profile: two Firefox cannot share one
-        profile = desktops.folder(did) / "firefox"
-        profile.mkdir(parents=True, exist_ok=True)
-        cmd += ["--profile", str(profile), "--no-remote"]
     w, h = max(320, min(body.w, 3840)), max(240, min(body.h, 2160))
     run = _run()
     env = {
@@ -326,7 +321,7 @@ async def end(s: Session) -> None:
 
 # ---------- the desktop's default display ----------
 # Every terminal on a desktop has DISPLAY set to it, so whatever starts there
-# with a window (firefox, gimp, xeyes) shows up in Akari: the desktop opens a
+# with a window (gimp, xeyes) shows up in Akari: the desktop opens a
 # window "Linux-Apps" as soon as an X window maps, and closes it when the
 # last one goes.
 

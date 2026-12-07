@@ -557,6 +557,65 @@ button{ font:inherit; color:inherit }
   animation:f-fade var(--dur-2) var(--ease) }
 .xapp__veil[hidden]{ display:none }
 .xapp__icon{ width:56px; height:56px; color:var(--text-ghost) }
+
+/* ---------- the Browser (apps/browser.js): Akari around a headless Chromium ----------
+   Tabs on top, the bar under them, the page below as a canvas. */
+.br{ display:flex; flex-direction:column; overflow:hidden; background:var(--surface) }
+.br__tabs{ display:flex; align-items:flex-end; gap:var(--s-1); padding:var(--s-1) var(--s-2) 0; background:var(--surface-2); min-height:36px }
+.br__tablist{ display:flex; gap:2px; min-width:0; flex:1 1 auto; overflow-x:auto; scrollbar-width:none }
+.br__tablist::-webkit-scrollbar{ display:none }
+.br__tab{ position:relative; display:flex; align-items:center; gap:var(--s-2); flex:0 1 220px; min-width:56px; height:32px;
+  padding:0 var(--s-1) 0 var(--s-3); border-radius:var(--r-md) var(--r-md) 0 0; color:var(--text-dim); font-size:var(--fs-200);
+  cursor:default; user-select:none; -webkit-user-select:none; transition:background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.br__tab:hover{ background:var(--hover); color:var(--text) }
+.br__tab.is-active{ background:var(--surface); color:var(--text) }
+.br__tab-icon{ flex:none; width:16px; height:16px; display:grid; place-items:center }
+.br__tab-icon img, .br__tab-icon svg{ width:16px; height:16px; object-fit:contain }
+.br__tab-title{ flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.br__tab-x{ flex:none; width:22px; height:22px; display:grid; place-items:center; border:0; border-radius:var(--r-pill); background:none; color:inherit; cursor:pointer; opacity:0 }
+.br__tab-x svg{ width:12px; height:12px }
+.br__tab:hover .br__tab-x, .br__tab.is-active .br__tab-x{ opacity:.8 }
+.br__tab-x:hover{ background:var(--surface-3); opacity:1 }
+.br__spin{ width:12px; height:12px; border-radius:50%; border:2px solid var(--acc-soft); border-top-color:var(--accent); animation:br-spin .8s linear infinite }
+@keyframes br-spin{ to{ transform:rotate(360deg) } }
+.br__newtab, .br__btn{ flex:none; width:30px; height:30px; display:grid; place-items:center; border:0; border-radius:var(--r-pill);
+  background:none; color:var(--text); cursor:pointer; transition:background-color var(--dur-1) var(--ease) }
+.br__newtab{ margin-bottom:1px }
+.br__newtab svg, .br__btn svg{ width:16px; height:16px }
+.br__newtab:hover, .br__btn:hover:not(:disabled){ background:var(--hover) }
+.br__btn:disabled{ color:var(--text-ghost); cursor:default }
+.br__btn--fwd svg{ transform:scaleX(-1) }
+.br__bar{ display:flex; align-items:center; gap:var(--s-1); padding:var(--s-1) var(--s-2); border-bottom:var(--hair) solid var(--divider) }
+.br__addr{ position:relative; flex:1 1 auto; min-width:0; margin:0 var(--s-1) }
+.br__addr-icon{ position:absolute; left:12px; top:50%; width:14px; height:14px; transform:translateY(-50%); color:var(--text-ghost); pointer-events:none }
+.br__url{ width:100%; height:32px; padding:0 var(--s-4) 0 34px; border:var(--hair) solid transparent; border-radius:var(--r-pill);
+  background:var(--surface-2); color:var(--text); font:inherit; font-size:var(--fs-300); outline:none;
+  transition:border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease) }
+.br__url:hover{ background:var(--surface-3) }
+.br__url:focus{ border-color:var(--accent); background:var(--surface); box-shadow:0 0 0 3px var(--acc-soft) }
+.br__progress{ position:relative; height:2px; margin-top:-2px; overflow:hidden; z-index:1 }
+.br__progress::after{ content:""; position:absolute; inset:0 auto 0 0; width:35%; background:var(--accent); border-radius:2px; animation:br-load 1.2s var(--ease) infinite }
+.br__progress[hidden]{ display:none }
+@keyframes br-load{ from{ transform:translateX(-100%) } to{ transform:translateX(300%) } }
+.br__view{ position:relative; flex:1 1 auto; min-height:0; overflow:hidden; background:#fff }
+.br__canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none }
+.br__keys{ position:absolute; left:0; top:0; width:1px; height:1px; padding:0; border:0; opacity:0; resize:none; pointer-events:none; caret-color:transparent }
+.br__home{ position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:var(--s-6); padding:var(--s-6);
+  background:var(--surface); animation:f-fade var(--dur-2) var(--ease) }
+.br__home[hidden], .br__crash[hidden], .br__ask[hidden]{ display:none }
+.br__home-art{ width:72px; height:72px }
+.br__home-form{ position:relative; width:min(560px, 80vw) }
+.br__home-form svg{ position:absolute; left:18px; top:50%; width:18px; height:18px; transform:translateY(-50%); color:var(--text-ghost); pointer-events:none }
+.br__home-input{ width:100%; height:48px; padding:0 var(--s-5) 0 48px; border:var(--hair) solid var(--line); border-radius:var(--r-pill);
+  background:var(--surface-2); color:var(--text); font:inherit; font-size:var(--fs-400); outline:none; box-shadow:var(--shadow-2) }
+.br__home-input:focus{ border-color:var(--accent); box-shadow:0 0 0 4px var(--acc-soft), var(--shadow-2) }
+.br__crash{ position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:var(--s-3); background:var(--surface); color:var(--text-dim) }
+.br__ask{ position:absolute; left:0; right:0; top:var(--s-4); width:fit-content; margin:0 auto; display:flex; align-items:center; gap:var(--s-3);
+  max-width:calc(100% - 32px); padding:var(--s-2) var(--s-2) var(--s-2) var(--s-5); border-radius:var(--r-pill); font-size:var(--fs-300);
+  animation:pop-in var(--dur-1) var(--ease-out) both }
+.br__ask span{ min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.br .xapp__veil{ z-index:2 }
+#ctx.br-select{ max-height:min(60vh, 480px); overflow-y:auto }
 .desk, .win__bar, .dock, .bar{ user-select:none; -webkit-user-select:none }
 .win__body input, .win__body textarea, .term{ user-select:text; -webkit-user-select:text }
 

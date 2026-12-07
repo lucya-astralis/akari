@@ -1,8 +1,8 @@
 """Desktops: one account, several separate desktops ("Arbeit", "Spielwiese").
 Runs in the session agent, as the user.
 
-A desktop has its own running apps (its own Firefox, with its own profile:
-two Firefox cannot share one), its own look (prefs) and its own windows.
+A desktop has its own running apps (its own Browser, with its own profile
+and tabs), its own look (prefs) and its own windows.
 akarid tells the agent which desktop a request belongs to with the header
 X-Akari-Desktop; only akarid and the user can reach the agent at all."""
 
@@ -74,8 +74,11 @@ class NameIn(BaseModel):
 
 @router.get("")
 def listing() -> dict:
-    from . import display      # what runs where
+    from . import browser, display      # what runs where
     running: dict[str, list[str]] = {}
+    for did in list(browser.BROWSERS):
+        if browser.running(did):
+            running.setdefault(did, []).append("Browser")
     for s in display.SESSIONS.values():
         if s.kind == "default":       # the default display: whatever was started from a terminal
             running.setdefault(s.desktop, []).extend(w["title"] for w in s.windows)
@@ -128,8 +131,11 @@ def touch(did: str) -> dict:
 @router.post("/{did}/stop")
 async def stop(did: str) -> dict:
     """End every app running on this desktop; the desktop itself stays."""
-    from . import display
+    from . import browser, display
     n = 0
+    if browser.running(did):
+        await browser.end(did)
+        n += 1
     for s in [s for s in display.SESSIONS.values() if s.desktop == did]:
         await display.end(s)
         n += 1
