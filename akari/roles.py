@@ -77,7 +77,7 @@ ROLES = [
      "summary": "Jellyfin: Filme, Serien und Musik für alle Geräte im Haus."},
 ]
 BY_ID = {r["id"]: r for r in ROLES}
-ID = re.compile(r"^[a-z]{2,20}$")
+ID = re.compile(r"^[a-z]{2,20}\Z")
 
 
 def _role(rid: str) -> dict:

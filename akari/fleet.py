@@ -40,8 +40,8 @@ MEMBERS = Path(os.environ.get("AKARI_FLEET", "/etc/akari/fleet.json"))
 USER = "akari-fleet"
 SHELL = "/usr/bin/akari-fleet-shell"
 SUDOERS = Path("/etc/sudoers.d/akari-fleet")
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
-HOSTKEY = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/=]{40,}$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\Z")
+HOSTKEY = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/=]{40,}\Z")
 WAIT = 15 * 60               # a request to join is forgotten after this
 MAX_REQUESTS = 10
 # what the leader may run on a machine (akari-fleet-shell checks the first word after akari)
@@ -106,9 +106,17 @@ def ask_to_join(name: str, host: str, port: int, host_key: str) -> dict:
         raise FleetError("Der Name des Rechners ist ungültig.")
     if not HOSTKEY.match((host_key or "").strip()):
         raise FleetError("Der Host-Schlüssel fehlt oder ist kein ed25519-Schlüssel.")
-    if not re.match(r"^[A-Za-z0-9.:\-\[\]]{1,255}$", host or ""):
+    if not re.fullmatch(r"[A-Za-z0-9.:\-\[\]]{1,255}", host or ""):
         raise FleetError("Die Adresse ist ungültig.")
-    reqs = [r for r in requests() if r["name"] != name]
+    if not 1 <= int(port or 22) <= 65535:
+        raise FleetError("Der Port ist ungültig.")
+    # anyone may ask, so a request that waits is never replaced by another key under its name:
+    # someone else could put theirs in its place, with a code made to look the same
+    open_ = requests()
+    same = next((r for r in open_ if r["name"] == name), None)
+    if same and same["host_key"] != host_key.strip():
+        raise FleetError("Für diesen Namen wartet schon eine Anfrage mit einem anderen Schlüssel. Erst annehmen oder ablehnen.")
+    reqs = [r for r in open_ if r["name"] != name]
     if len(reqs) >= MAX_REQUESTS:
         raise FleetError("Zu viele offene Anfragen. Erst die anderen annehmen oder ablehnen.")
     r = {"id": secrets.token_hex(6), "name": name, "host": host, "port": int(port or 22), "host_key": host_key.strip(),
@@ -194,7 +202,7 @@ def host_key() -> str:
 
 def allow(leader_key: str) -> None:
     """The account akari-fleet: signs in with the leader's key only, runs akari only (akari-fleet-shell, sudoers)."""
-    if not re.match(r"^ssh-ed25519 [A-Za-z0-9+/=]{40,}( \S+)?$", leader_key.strip()):
+    if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/=]{40,}( \S+)?", leader_key.strip()):
         raise FleetError("Der Schlüssel des Leiters ist kein ed25519-Schlüssel.")
     if _run("id", USER).returncode != 0:
         r = _run("useradd", "--system", "--create-home", "--home-dir", f"/var/lib/{USER}", "--shell", "/bin/sh",

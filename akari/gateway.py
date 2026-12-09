@@ -155,12 +155,11 @@ class LoginIn(BaseModel):
 @app.post("/api/login")
 async def login(body: LoginIn, request: Request) -> Response:
     key = f"{(body.name or '').lower()}|{request.client.host if request.client else ''}"
-    wait = auth.delay_for(key)
+    wait = auth.attempt(key)          # counts now: tries sent in parallel do not all slip through
     if wait:
         await asyncio.sleep(wait)
     acct = await asyncio.to_thread(accounts.authenticate, body.name, body.password)
     if not acct:
-        auth.failed(key)
         await asyncio.sleep(0.4)
         raise HTTPException(401, "Name oder Passwort stimmt nicht.")
     auth.succeeded(key)
@@ -212,7 +211,11 @@ async def _agent(acct: accounts.Account, method: str, path: str, json: dict | No
     """akarid asking the account's agent something itself (not passing a request through)."""
     await agents.ensure(acct)
     headers = {DESKTOP_HEADER: desktop} if desktop else {}
-    r = await _client(acct.uid).request(method, path, json=json, headers=headers)
+    try:
+        r = await _client(acct.uid).request(method, path, json=json, headers=headers)
+    except httpx.HTTPError:
+        agents.gone(acct.uid)
+        raise HTTPException(502, "Die Sitzung antwortet nicht.") from None
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code >= 400:
         raise HTTPException(r.status_code, data.get("detail") or "Die Sitzung sagt nein.")
@@ -1361,6 +1364,7 @@ async def to_agent(rest: str, request: Request) -> Response:
     try:
         resp = await c.send(req, stream=True)
     except httpx.HTTPError:
+        agents.gone(acct.uid)
         raise HTTPException(502, "Die Sitzung antwortet nicht.")
     out = {k: v for k, v in resp.headers.items() if k in PASS_HEADERS}
     return StreamingResponse(_relay(resp, request), status_code=resp.status_code, headers=out, background=BackgroundTask(resp.aclose))
@@ -1380,6 +1384,7 @@ async def _ws_relay(ws: WebSocket, path: str) -> None:
                                       subprotocols=protos or None, max_size=None, ping_interval=None,
                                       additional_headers={DESKTOP_HEADER: s.desktop} if s.desktop else None)
     except (OSError, ConnectionClosed, Exception):
+        agents.gone(acct.uid)
         await ws.close(code=1011)
         return
     await ws.accept(subprotocol=upstream.subprotocol)

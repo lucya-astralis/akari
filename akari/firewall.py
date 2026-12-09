@@ -40,7 +40,7 @@ UNIT = "akari-firewall.service"
 REVERT_UNIT = "akari-fw-revert"
 WAIT = 90
 LAN = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fd00::/8", "fe80::/10"]
-PORT = re.compile(r"^(\d{1,5})(?:-(\d{1,5}))?/(tcp|udp)$")
+PORT = re.compile(r"^(\d{1,5})(?:-(\d{1,5}))?/(tcp|udp)\Z")
 
 
 class FirewallError(ValueError):
@@ -85,7 +85,7 @@ def check_containers(c: dict) -> dict:
         raise FirewallError("Für neue Container-Ports: any, lan, proxy oder closed.")
     ports = {}
     for k, v in (c.get("ports") or {}).items():
-        m = re.match(r"^(\d{1,5})/(tcp|udp)$", str(k))
+        m = re.match(r"^(\d{1,5})/(tcp|udp)\Z", str(k))
         if not m or not 0 < int(m[1]) < 65536:
             raise FirewallError(f"„{k}“ ist kein Port wie 8080/tcp.")
         ports[f"{int(m[1])}/{m[2]}"] = _container_from(v)

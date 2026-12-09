@@ -231,7 +231,7 @@ async def status(request: Request) -> dict:
     _require(request)
     f = await _figures()
     accts = accounts.all()
-    on = _signed_in()
+    on = await asyncio.to_thread(_signed_in)     # asks systemctl: not on the event loop
     mem_pct = 100 * f["mem"]["used"] / max(1, f["mem"]["total"])
     disk_pct = 100 * f["disk"].used / max(1, f["disk"].total)
     warn = disk_pct > 90 or mem_pct > 92
@@ -298,7 +298,7 @@ async def action(aid: str, body: ActionIn, request: Request) -> dict:
     if aid == "logout-all":
         n = 0
         for a in accounts.all():
-            if agents.running(a.uid):
+            if await asyncio.to_thread(agents.running, a.uid):
                 n += 1
             auth.end_all(a.name)
             await agents.stop(a.uid)
@@ -378,7 +378,7 @@ def _initials(a: accounts.Account) -> str:
 
 async def _page_overview() -> dict:
     f = await _figures()
-    on = _signed_in()
+    on = await asyncio.to_thread(_signed_in)
     mem = f["mem"]
     return {
         "title": "Übersicht", "lead": f"{_os()} auf {config.HOSTNAME}, läuft seit {_uptime()}.",
@@ -716,7 +716,7 @@ async def page(pid: str, request: Request) -> dict:
     if pid == "uebersicht":
         return await _page_overview()
     if pid == "konten":
-        return _page_accounts()
+        return await asyncio.to_thread(_page_accounts)
     if pid == "system":
         return await _page_system()
     raise HTTPException(404, "Diese Seite gibt es nicht.")
@@ -902,9 +902,14 @@ def verify_id_token(token: str, p: dict, nonce: str) -> dict:
     return claims
 
 
+PENDING_MAX = 1000       # /auth/lucent needs no session: whoever calls it must not fill the memory
+
+
 def _sweep(now: float) -> None:
     for k in [k for k, v in _pending.items() if now - v["at"] > PENDING_TTL]:
         _pending.pop(k, None)
+    while len(_pending) >= PENDING_MAX:          # the oldest first (dicts keep their order)
+        _pending.pop(next(iter(_pending)))
 
 
 @router.get("/auth/lucent", include_in_schema=False)

@@ -936,7 +936,7 @@ def _uploads() -> Path:
 
 def _upload_path(uid: object) -> Path | None:
     uid = str(uid)
-    if not re.match(r"^[A-Za-z0-9_-]{8,40}$", uid):
+    if not re.match(r"^[A-Za-z0-9_-]{8,40}\Z", uid):
         return None
     d = _uploads() / uid
     files = [f for f in d.iterdir() if f.is_file()] if d.is_dir() else []
@@ -1011,7 +1011,7 @@ async def stream(ws: WebSocket) -> None:
         return
     # Chromium speaks the language Akari shows (its own texts, and what pages are asked for)
     lang = ws.query_params.get("lang", "")
-    lang = lang if re.match(r"^[a-z]{2}(-[A-Z]{2})?$", lang) else "de-DE"
+    lang = lang if re.match(r"^[a-z]{2}(-[A-Z]{2})?\Z", lang) else "de-DE"
     try:
         b = await get(did, lang)
     except HTTPException as e:

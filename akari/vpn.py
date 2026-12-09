@@ -42,8 +42,8 @@ IFACE = "akari0"
 UNIT = f"wg-quick@{IFACE}.service"
 CONF = WG_DIR / f"{IFACE}.conf"
 KEY = WG_DIR / f"{IFACE}.key"
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}$")
-HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}\Z")
+HOST = re.compile(r"^(?=.{1,253}\Z)[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*\Z")
 ROUTES = ("lan", "all")
 DEFAULT = {"port": 51820, "subnet": "10.8.0.0/24", "endpoint": "", "dns": "", "peers": []}
 SKIP_IFACES = re.compile(r"^(lo|docker\d*|br-.*|veth.*|virbr.*|akari0|wg.*|tun.*|tap.*)$")

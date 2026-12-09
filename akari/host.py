@@ -24,7 +24,7 @@ from . import config, console
 
 UNIT = "akari-apt"                      # the unit apt runs in (systemd-run)
 APT_STATE = Path(os.environ.get("AKARI_APT_STATE", "/var/lib/akari/apt.json"))
-HOSTNAME = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+HOSTNAME = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)\Z")
 REAL_FS = {"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3", "zfs"}
 
 
@@ -360,7 +360,7 @@ LAYOUTS = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (Öst
            ("gb", "Englisch (UK)"), ("fr", "Französisch"), ("es", "Spanisch"), ("it", "Italienisch"), ("nl", "Niederländisch"),
            ("pl", "Polnisch"), ("se", "Schwedisch"), ("no", "Norwegisch"), ("dk", "Dänisch"), ("fi", "Finnisch"),
            ("pt", "Portugiesisch"), ("cz", "Tschechisch"), ("jp", "Japanisch"), ("ru", "Russisch")]
-_LAYOUT = re.compile(r"^[a-z]{2,3}$")
+_LAYOUT = re.compile(r"^[a-z]{2,3}\Z")
 
 
 def _keyboard_file() -> str:

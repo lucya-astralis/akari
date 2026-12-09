@@ -39,6 +39,35 @@ def test_what_makes_a_stack_root_on_the_machine_is_a_danger(svc, key):
     assert key in keys(stacks.audit(cfg(**svc), "/srv/stacks/x"), "danger")
 
 
+@pytest.mark.parametrize("svc, key", [
+    ({"volumes": [{"type": "bind", "source": "/var", "target": "/v"}]}, "app:bind:/var"),          # holds /var/lib/docker
+    ({"volumes": [{"type": "bind", "source": "/srv", "target": "/s"}]}, "app:bind:/srv"),          # holds the backups
+    ({"volumes": [{"type": "bind", "source": "/data", "target": "/d"}]}, "app:bind:/data"),        # holds the homes
+    ({"pid": "container:akari"}, "app:pid:container"),
+    ({"volumes_from": ["lucent"]}, "app:volumes_from"),
+    ({"device_cgroup_rules": ["c 1:3 mr"]}, "app:device_cgroup_rules"),
+    ({"build": {"context": "/", "privileged": True}}, "app:build:privileged"),
+    ({"build": {"context": "/"}}, "app:build:/"),
+    ({"build": {"context": "/srv/stacks/x", "additional_contexts": {"etc": "/etc"}}}, "app:build:etc:/etc"),
+])
+def test_ways_around_a_bind_mount_are_dangers_too(svc, key):
+    assert key in keys(stacks.audit(cfg(**svc), "/srv/stacks/x"), "danger")
+
+
+@pytest.mark.parametrize("top, key", [
+    ({"volumes": {"etc": {"driver": "local", "driver_opts": {"type": "none", "o": "bind", "device": "/etc"}}}}, "–:volume:etc:/etc"),
+    ({"secrets": {"shadow": {"file": "/etc/shadow"}}}, "–:secrets:shadow:/etc/shadow"),
+    ({"configs": {"keys": {"file": "/root/.ssh/id_ed25519"}}}, "–:configs:keys:/root/.ssh/id_ed25519"),
+])
+def test_named_volumes_secrets_and_configs_from_system_folders_are_dangers(top, key):
+    assert key in keys(stacks.audit({**cfg(), **top}, "/srv/stacks/x"), "danger")
+
+
+def test_a_build_in_its_own_folder_and_a_secret_beside_it_are_fine():
+    found = stacks.audit({**cfg(build={"context": "/srv/stacks/x"}), "secrets": {"pw": {"file": "/srv/stacks/x/pw.txt"}}}, "/srv/stacks/x")
+    assert not stacks.risky(found) and not any(f["key"].startswith(("–:secrets", "app:build:")) for f in found)
+
+
 def test_folders_of_its_own_and_data_folders_are_fine_others_are_worth_a_word():
     found = stacks.audit(cfg(volumes=[
         {"type": "bind", "source": "/srv/stacks/x/data", "target": "/data"},
@@ -210,3 +239,14 @@ def test_a_failed_pull_is_not_everything_current(monkeypatch):
     monkeypatch.setattr(stacks, "_compose", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", ""))
     with pytest.raises(stacks.StackError, match="offen"):
         stacks._check_one("web", {})
+
+
+def test_the_jobs_of_all_stacks_come_from_one_systemctl_call(monkeypatch):
+    import subprocess
+    calls = []
+    out = ("ActiveState=active\nId=akari-stack-web.service\nDescription=akari stack backup web\n\n"
+           "Id=akari-stack-db.service\nActiveState=inactive\nDescription=akari stack up db\n\n"
+           "Description=akari stack restore wiki\nId=akari-stack-wiki.service\nActiveState=activating\n")
+    monkeypatch.setattr(stacks, "_run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, out, ""))
+    assert stacks.jobs_running(["db", "web", "wiki"]) == {"web": "backup", "wiki": "restore"}
+    assert len(calls) == 1 and stacks.jobs_running([]) == {} and len(calls) == 1

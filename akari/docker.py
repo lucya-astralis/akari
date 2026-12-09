@@ -46,7 +46,7 @@ LUCENT_PORT = 8060
 DOOR_PORT = 8131                       # Caddy: http, only /lucent/v1, for Lucent in its container
 STACK = "systems.lucya.aio"            # the helper's label on Lucent and the tools
 MINE = "systems.lucya.akari"           # Akari's label: "aio" on the helper, "app" on containers from the form
-ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 
 
 class DockerError(Exception):
@@ -258,7 +258,7 @@ async def prune() -> dict:
 # ---------- pulling and running: in the background, the app looks at _pulls ----------
 
 _pulls: dict[str, dict] = {}            # image → {state: pulling|done|error, error, at}
-IMAGE = re.compile(r"^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$|^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$")
+IMAGE = re.compile(r"^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?\Z|^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?\Z")
 
 
 def _split(ref: str) -> tuple[str, str]:
@@ -293,7 +293,7 @@ def pulls() -> dict:
     return _pulls
 
 
-NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")
+NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\Z")
 # host folders a container from the form never gets: the system itself and the docker socket
 # (a container with either is root on the machine). The Lucent helper gets the socket, as its README says.
 SYSTEM_DIRS = ("/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/usr", "/bin", "/sbin", "/lib", "/var/lib/docker", "/var/lib/akari")
@@ -317,7 +317,7 @@ def run_body(spec: dict) -> tuple[str, dict]:
         raise DockerError("Ein Name hat Buchstaben, Ziffern, _ . und -.")
     exposed, bindings = {}, {}
     for p in spec.get("ports") or []:
-        m = re.match(r"^(?:(\d{1,3}(?:\.\d{1,3}){3}):)?(\d{1,5}):(\d{1,5})(?:/(tcp|udp))?$", str(p).strip())
+        m = re.match(r"^(?:(\d{1,3}(?:\.\d{1,3}){3}):)?(\d{1,5}):(\d{1,5})(?:/(tcp|udp))?\Z", str(p).strip())
         if not m or not (0 < int(m[2]) < 65536 and 0 < int(m[3]) < 65536):
             raise DockerError(f"Port „{p}“: so wie 8080:80 oder 127.0.0.1:8080:80.")
         key = f"{m[3]}/{m[4] or 'tcp'}"
@@ -326,12 +326,12 @@ def run_body(spec: dict) -> tuple[str, dict]:
     env = []
     for e in spec.get("env") or []:
         k, sep, _ = str(e).partition("=")
-        if not sep or not re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", k):
+        if not sep or not re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*\Z", k):
             raise DockerError(f"Umgebung „{e}“: so wie NAME=wert.")
         env.append(str(e))
     binds = []
     for v in spec.get("volumes") or []:
-        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.-]*|/[^:]*):(/[^:]*)(?::(ro|rw))?$", str(v).strip())
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.-]*|/[^:]*):(/[^:]*)(?::(ro|rw))?\Z", str(v).strip())
         if not m:
             raise DockerError(f"Volume „{v}“: so wie daten:/data oder /srv/ordner:/data:ro.")
         if m[1].startswith("/") and _forbidden(m[1]):

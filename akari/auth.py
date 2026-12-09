@@ -37,7 +37,21 @@ class Session:
 SESSIONS: dict[str, Session] = {}
 
 
+_swept = 0.0
+
+
+def _sweep(now: float) -> None:
+    """Sessions idle for longer than IDLE go, also those nobody asks about again (a closed browser)."""
+    global _swept
+    if now - _swept < 600:
+        return
+    _swept = now
+    for t in [t for t, s in SESSIONS.items() if now - s.seen > IDLE]:
+        SESSIONS.pop(t, None)
+
+
 def start(name: str) -> Session:
+    _sweep(time.time())
     s = Session(token=secrets.token_urlsafe(32), name=name)
     SESSIONS[s.token] = s
     return s
@@ -81,17 +95,35 @@ def same_origin(conn: HTTPConnection) -> bool:
 
 _fails: dict[str, list[float]] = {}
 WINDOW, FREE, STEP = 600.0, 5, 2.0
+MAX_KEYS = 10_000           # names × addresses remembered; beyond that the oldest go (no memory to fill from outside)
 
 
 def delay_for(key: str) -> float:
     """After five wrong passwords in ten minutes, every further try waits longer."""
     now = time.time()
     tries = [t for t in _fails.get(key, []) if now - t < WINDOW]
-    _fails[key] = tries
+    if tries:
+        _fails[key] = tries
+    else:
+        _fails.pop(key, None)
     return 0.0 if len(tries) < FREE else min(60.0, STEP * 2 ** (len(tries) - FREE))
 
 
+def attempt(key: str) -> float:
+    """A try begins: it counts as failed until it succeeds. So tries sent all at once count as
+    many, not as one each (they would all see the same count and skip the wait). The wait comes back."""
+    wait = delay_for(key)
+    failed(key)
+    return wait
+
+
 def failed(key: str) -> None:
+    if key not in _fails and len(_fails) >= MAX_KEYS:
+        now = time.time()
+        for k in [k for k, v in _fails.items() if not v or now - v[-1] > WINDOW]:
+            _fails.pop(k, None)
+        while len(_fails) >= MAX_KEYS:
+            _fails.pop(next(iter(_fails)))
     _fails.setdefault(key, []).append(time.time())
 
 

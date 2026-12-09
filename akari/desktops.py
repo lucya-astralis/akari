@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from . import config
 
 router = APIRouter(prefix="/api/desktops")
-ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}$")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,24}\Z")
 MAX = 12
 
 

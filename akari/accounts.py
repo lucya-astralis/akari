@@ -63,7 +63,7 @@ def _login_defs() -> tuple[int, int]:
 UID_MIN, UID_MAX = _login_defs()
 
 
-@dataclass
+@dataclass(frozen=True)          # shared from the cache (all()): nobody changes one in place
 class Account:
     name: str
     fullname: str
@@ -96,6 +96,7 @@ def _load() -> dict[str, dict]:
 
 
 def _save(extras: dict[str, dict]) -> None:
+    _changed()
     FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(extras, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -153,11 +154,47 @@ def _account(p: pwd.struct_passwd, admins: set[str], extras: dict[str, dict]) ->
                    **{k: x[k] for k in EXTRAS if k in x and k != "created"})
 
 
+# ---------- the accounts, kept while nothing they come from changed ----------
+#
+# akarid asks who someone is on every request (gateway._me), and reading them means passwd, group,
+# shadow and accounts.json each time. So the answer is kept until one of those files changes on disk
+# (useradd from a console as well), Akari itself changes an account (_changed), or CACHE_SECONDS pass.
+
+CACHE_SECONDS = 5.0
+SOURCES = (Path("/etc/passwd"), Path("/etc/group"), Path("/etc/shadow"))
+_cache: tuple[tuple, float, list] | None = None
+_generation = 0
+
+
+def _changed() -> None:
+    global _generation, _cache
+    _generation += 1
+    _cache = None
+
+
+def _signature() -> tuple:
+    out: list = [_generation, str(FILE)]
+    for f in (*SOURCES, FILE):
+        try:
+            st = os.stat(f)
+            out.append((st.st_mtime_ns, st.st_size, st.st_ino))
+        except OSError:
+            out.append(None)
+    return tuple(out)
+
+
 def all() -> list[Account]:  # noqa: A001 - the module reads as accounts.all()
     """The accounts that can sign in, by uid."""
+    global _cache
+    sig, now = _signature(), time.monotonic()
+    hit = _cache
+    if hit and hit[0] == sig and now - hit[1] < CACHE_SECONDS:
+        return list(hit[2])
     with _lock:
         admins, extras, locked = _admins(), _load(), _locked()
-        return sorted((_account(p, admins, extras) for p in _humans() if p.pw_name not in locked), key=lambda a: a.uid)
+        out = sorted((_account(p, admins, extras) for p in _humans() if p.pw_name not in locked), key=lambda a: a.uid)
+    _cache = (sig, now, out)
+    return list(out)
 
 
 def get(name: str) -> Account | None:
@@ -200,7 +237,10 @@ def authenticate(name: str, password: str) -> Account | None:
 # ---------- changes ----------
 
 def _run(*cmd: str, stdin: str | None = None) -> None:
-    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True)
+    try:
+        r = subprocess.run(cmd, input=stdin, capture_output=True, text=True)
+    finally:
+        _changed()                       # useradd, usermod, gpasswd, chpasswd: the accounts are others now
     if r.returncode != 0:
         raise AccountError(f"{cmd[0]}: {(r.stderr or r.stdout).strip() or f'Fehler {r.returncode}'}")
 
@@ -336,6 +376,7 @@ def delete(name: str) -> None:
             raise AccountError("Dieses Konto gibt es nicht.")
         if acct.admin and sum(a.admin for a in all()) == 1:
             raise AccountError("Das letzte Konto, das verwalten darf, bleibt.")
+        _changed()
         subprocess.run(["loginctl", "terminate-user", name], capture_output=True)
         subprocess.run(["pkill", "-KILL", "-u", name], capture_output=True)
         for _ in range(20):

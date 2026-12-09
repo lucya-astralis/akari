@@ -41,12 +41,12 @@ ROOT = Path("/mnt")
 GROUP = "akari-drives"
 MARK = "# Akari OS: network drive"
 KINDS = ("smb", "nfs", "iscsi")
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,40}$")
-HOST = re.compile(r"^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9A-Fa-f:]+)$")
-PORTAL = re.compile(r"^(?P<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(:(?P<port>\d{1,5}))?$")
-IQN = re.compile(r"^(iqn\.\d{4}-\d{2}\.[a-z0-9][a-z0-9.-]*(:[^\s/\\]{1,200})?|eui\.[0-9A-Fa-f]{16}|naa\.[0-9A-Fa-f]{16,32})$")
-OPTIONS = re.compile(r"^[A-Za-z0-9_.=,:/+-]{0,300}$")
-TEXT = re.compile(r"^[^\x00-\x1f\x7f]{0,128}$")       # one line: user names, domains, passwords
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,40}\Z")
+HOST = re.compile(r"^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9A-Fa-f:]+)\Z")
+PORTAL = re.compile(r"^(?P<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(:(?P<port>\d{1,5}))?\Z")
+IQN = re.compile(r"^(iqn\.\d{4}-\d{2}\.[a-z0-9][a-z0-9.-]*(:[^\s/\\]{1,200})?|eui\.[0-9A-Fa-f]{16}|naa\.[0-9A-Fa-f]{16,32})\Z")
+OPTIONS = re.compile(r"^[A-Za-z0-9_.=,:/+-]{0,300}\Z")
+TEXT = re.compile(r"^[^\x00-\x1f\x7f]{0,128}\Z")       # one line: user names, domains, passwords
 VERSIONS = {"smb": ("", "3.1.1", "3.0", "2.1", "2.0", "1.0"), "nfs": ("", "4.2", "4.1", "4", "3")}
 SYSTEM = ("/etc", "/proc", "/sys", "/dev", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/run", "/var", "/tmp", "/root", "/opt")
 ISCSI_PORT = 3260
@@ -140,7 +140,7 @@ def check(drive: dict, others: list[dict]) -> dict:
         if not d["remote"] or not TEXT.match(d["remote"]) or ".." in d["remote"].split("/"):
             raise DriveError("Die Freigabe auf dem Server: ihr Name, etwa Fotos.")
     elif d["kind"] == "nfs":
-        if not re.match(r"^/[^\s\x00-\x1f]*$", d["remote"]) or ".." in d["remote"].split("/"):
+        if not re.match(r"^/[^\s\x00-\x1f]*\Z", d["remote"]) or ".." in d["remote"].split("/"):
             raise DriveError("Der Export auf dem Server: ein ganzer Pfad, etwa /srv/nfs/fotos.")
     elif not IQN.match(d["remote"]):
         raise DriveError("Das Ziel: sein IQN, etwa iqn.2004-04.com.qnap:ts-253:iscsi.fotos.")

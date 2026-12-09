@@ -30,3 +30,12 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", h)
     monkeypatch.setattr(config, "CONFIG", h / ".config" / "akari")
     return h
+
+
+@pytest.fixture(autouse=True)
+def _fresh_accounts():
+    """accounts.all() keeps its answer; tests change what it reads (pwd, grp, shadow) behind its back."""
+    from akari import accounts
+    accounts._changed()
+    yield
+    accounts._changed()

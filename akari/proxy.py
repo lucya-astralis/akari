@@ -43,7 +43,7 @@ CADDY_DIR = Path(os.environ.get("AKARI_CADDY_DIR", "/etc/akari/caddy"))
 CADDYFILE = Path(os.environ.get("AKARI_CADDYFILE", "/etc/akari/Caddyfile"))
 SITES = CADDY_DIR / "sites" / "akari.caddy"
 GLOBAL = CADDY_DIR / "global" / "akari.caddy"
-HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+HOST = re.compile(r"^(?=.{1,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
 RESERVED = {22, 80, 443, 2222, 8130, 8131}
 LAN = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fd00::/8", "fe80::/10", "::1/128"]
 TLS = ("public", "internal")

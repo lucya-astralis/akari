@@ -15,7 +15,7 @@ import json
 import re
 import subprocess
 
-NAME = re.compile(r"^[A-Za-z0-9@._:-]{1,200}\.service$")
+NAME = re.compile(r"^[A-Za-z0-9@_][A-Za-z0-9@._:-]{0,199}\.service\Z")     # never "-…": systemctl would read an option
 ACTIONS = ("start", "stop", "restart", "enable", "disable")
 PROTECTED = re.compile(r"^(akarid|caddy|dbus|systemd-[a-z-]+|user@\d+|akari-session@[^.]+)\.service$")
 PRIORITY = ("emerg", "alert", "crit", "err", "warning", "notice", "info", "debug")

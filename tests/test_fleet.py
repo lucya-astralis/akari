@@ -35,7 +35,17 @@ def test_a_request_waits_until_it_is_accepted(leader):
     assert [m["name"] for m in fleet.members()] == ["orion"]
 
 
-@pytest.mark.parametrize("name,host,key,msg", [("Nova!", "h", HOST, "Name"), ("nova", "h; rm", HOST, "Adresse"), ("nova", "h", "ssh-rsa AAAA", "ed25519")])
+def test_a_waiting_request_is_not_replaced_by_another_key(leader):
+    fleet.ask_to_join("nova", "192.168.1.31", 22, HOST)
+    other = "ssh-ed25519 " + "B" * 68
+    with pytest.raises(fleet.FleetError, match="anderen Schlüssel"):
+        fleet.ask_to_join("nova", "10.6.6.6", 22, other)
+    fleet.ask_to_join("nova", "192.168.1.31", 22, HOST)          # the same machine asking again is fine
+    assert [(r["host"], r["host_key"]) for r in fleet.requests()] == [("192.168.1.31", HOST)]
+
+
+@pytest.mark.parametrize("name,host,key,msg", [("Nova!", "h", HOST, "Name"), ("nova", "h; rm", HOST, "Adresse"), ("nova", "h", "ssh-rsa AAAA", "ed25519"),
+                                               ("nova", "h\n", HOST, "Adresse")])
 def test_bad_requests(leader, name, host, key, msg):
     with pytest.raises(fleet.FleetError, match=msg):
         fleet.ask_to_join(name, host, 22, key)

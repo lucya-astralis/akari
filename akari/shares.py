@@ -32,7 +32,7 @@ CONF = Path(os.environ.get("AKARI_SMB_SHARES", "/etc/samba/akari-shares.conf"))
 SMB = Path(os.environ.get("AKARI_SMB_CONF", "/etc/samba/smb.conf"))
 ROOT = Path("/srv/shares")
 GROUP = "akari-shares"
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,40}$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,40}\Z")
 RESERVED = {"global", "homes", "printers", "print$", "ipc$"}
 INCLUDE = f"include = {CONF}"
 

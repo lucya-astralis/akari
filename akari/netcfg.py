@@ -40,7 +40,7 @@ RESOLV = Path(os.environ.get("AKARI_RESOLV", "/etc/resolv.conf"))
 PENDING = Path(os.environ.get("AKARI_NET_PENDING", "/var/lib/akari/net-pending.json"))
 REVERT_UNIT = "akari-net-revert"
 WAIT = 90
-PORT = re.compile(r"^[A-Za-z0-9_.:@-]{1,15}$")
+PORT = re.compile(r"^[A-Za-z0-9_.:@-]{1,15}\Z")
 
 
 class NetError(ValueError):

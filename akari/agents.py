@@ -79,17 +79,44 @@ async def _socket_up(sock: Path, timeout: float = 15.0) -> bool:
     return False
 
 
+ALIVE_SECONDS = 2.0
+_alive: dict[int, float] = {}          # uid → until when its agent is known to answer
+
+
+async def _answers(sock: Path) -> bool:
+    """The agent listens on its socket (a file left behind by one that died refuses)."""
+    try:
+        _r, w = await asyncio.wait_for(asyncio.open_unix_connection(str(sock)), 1.0)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    w.close()
+    return True
+
+
+def gone(uid: int) -> None:
+    """The agent did not answer (gateway): ask again next time instead of trusting the last answer."""
+    _alive.pop(uid, None)
+
+
 async def ensure(acct: Account) -> Path:
-    """The account's agent socket, starting its session if it is not running."""
+    """The account's agent socket, starting its session if it is not running.
+
+    Asked on every request that goes to the agent, so the usual answer costs nothing: an agent that
+    answered a moment ago still does; else one connect to its socket tells. systemctl (a process of
+    its own, and once blocking the event loop) only when the agent has to be started."""
     sock = config.agent_socket(acct.uid)
+    if _alive.get(acct.uid, 0) > time.monotonic():
+        return sock
     lock = _starting.setdefault(acct.uid, asyncio.Lock())
     async with lock:
-        if running(acct.uid) and sock.exists():
+        if await _answers(sock):
+            _alive[acct.uid] = time.monotonic() + ALIVE_SECONDS
             return sock
         code, out = await _systemctl("start", UNIT.format(acct.name))
         if code != 0 or not await _socket_up(sock):
             await stop(acct.uid)
             raise RuntimeError(f"Die Sitzung ließ sich nicht starten. Mehr mit: journalctl -u {UNIT.format(acct.name)}")
+        _alive[acct.uid] = time.monotonic() + ALIVE_SECONDS
         return sock
 
 
@@ -115,6 +142,7 @@ async def _akari_sessions(uid: int) -> list[str]:
 async def stop(uid: int) -> None:
     """End a session completely: the agent cleans up after itself when its
     unit stops, then logind ends whatever is left in the session."""
+    _alive.pop(uid, None)
     name = _name(uid)
     if not name:
         return
@@ -126,6 +154,7 @@ async def stop(uid: int) -> None:
 
 
 async def stop_all() -> None:
+    _alive.clear()
     names = _active_units()
     if names:
         await _systemctl("stop", *(UNIT.format(n) for n in names))

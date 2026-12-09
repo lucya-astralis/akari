@@ -53,8 +53,8 @@ ROOT = Path(os.environ.get("AKARI_STACKS_ROOT", "/srv/stacks"))
 STORE = Path(os.environ.get("AKARI_STACKS", "/etc/akari/stacks.json"))
 BACKUPS = Path(os.environ.get("AKARI_STACK_BACKUPS", "/srv/backups/stacks"))
 VOLUMES = Path(os.environ.get("AKARI_DOCKER_VOLUMES", "/var/lib/docker/volumes"))
-NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-ENV_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}\Z")
+ENV_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
 UNIT = "akari-stack-{}"
 CHECK_UNIT = "akari-stacks-maint"
@@ -187,10 +187,40 @@ def read(name: str) -> dict:
 # ---------- checking a Compose file ----------
 
 def _bad_path(p: str) -> bool:
+    """A host path that is, lies in, or holds one of the system's folders: /var holds /var/lib/docker,
+    /srv holds the backups, /data the homes, so binding a parent is as bad as binding the folder."""
     for q in {os.path.normpath(p), os.path.realpath(p)}:
-        if q == "/" or q in SOCKETS or any(q == d or q.startswith(d + "/") for d in SYSTEM_DIRS):
+        if q == "/" or q in SOCKETS:
             return True
+        for d in (*SYSTEM_DIRS, *SOCKETS):
+            if q == d or q.startswith(d + "/") or d.startswith(q.rstrip("/") + "/"):
+                return True
     return False
+
+
+def _host_paths(config: dict) -> list[tuple[str, str, str]]:
+    """Host paths a Compose file reaches other than a service's bind mounts, as (service or "", what, path):
+    named volumes that are binds in disguise (driver_opts o=bind, device=/etc), secrets and configs read
+    from a file, build contexts. Each of them puts that host path into a container or an image."""
+    out = []
+    for vname, v in sorted((config.get("volumes") or {}).items()):
+        opts = (v.get("driver_opts") or {}) if isinstance(v, dict) else {}
+        dev = str(opts.get("device") or "")
+        if dev.startswith("/") and ("bind" in str(opts.get("o") or "") or str(opts.get("type") or "") in ("none", "bind")):
+            out.append(("", f"volume:{vname}", dev))
+    for kind in ("secrets", "configs"):
+        for n, x in sorted((config.get(kind) or {}).items()):
+            if isinstance(x, dict) and x.get("file"):
+                out.append(("", f"{kind}:{n}", str(x["file"])))
+    for svc, c in sorted((config.get("services") or {}).items()):
+        b = c.get("build")
+        if isinstance(b, dict):
+            if b.get("context") and str(b["context"]).startswith("/"):
+                out.append((svc, "build", str(b["context"])))
+            for n, ctx in sorted((b.get("additional_contexts") or {}).items()):
+                if str(ctx).startswith("/"):
+                    out.append((svc, f"build:{n}", str(ctx)))
+    return out
 
 
 def audit(config: dict, stack_dir: str) -> list[dict]:
@@ -211,6 +241,15 @@ def audit(config: dict, stack_dir: str) -> list[dict]:
         for key, label in (("network_mode", "Netzwerk"), ("pid", "Prozesse"), ("ipc", "IPC"), ("userns_mode", "Benutzer"), ("uts", "Rechnernamen")):
             if str(c.get(key) or "") == "host":
                 add("danger", svc, f"teilt {label} mit dem Rechner ({key}: host)", key)
+        # another container's processes: their /proc/<pid>/root is that container's files (its docker.sock too)
+        if str(c.get("pid") or "").startswith("container:"):
+            add("danger", svc, f"sieht die Prozesse eines anderen Containers ({c['pid']})", "pid:container")
+        if c.get("volumes_from"):
+            add("danger", svc, "bekommt die Ordner anderer Container: " + ", ".join(map(str, c["volumes_from"]))[:200], "volumes_from")
+        if c.get("device_cgroup_rules"):
+            add("danger", svc, "darf Geräte des Rechners öffnen (device_cgroup_rules)", "device_cgroup_rules")
+        if isinstance(c.get("build"), dict) and c["build"].get("privileged"):
+            add("danger", svc, "wird privilegiert gebaut", "build:privileged")
         if c.get("devices"):
             add("danger", svc, "bekommt Geräte des Rechners: " + ", ".join(str(d.get("source") if isinstance(d, dict) else d) for d in c["devices"])[:200], "devices")
         for so in c.get("security_opt") or []:
@@ -241,6 +280,11 @@ def audit(config: dict, stack_dir: str) -> list[dict]:
             add("warn", svc, f"{image or 'Image'} ohne feste Version: Aktualisieren holt immer das Neueste", "latest")
         if str(c.get("restart") or "no") == "no":
             add("warn", svc, "startet nach einem Neustart des Rechners nicht von selbst (restart)", "restart")
+    for svc, what, src in _host_paths(config):
+        if _bad_path(src):
+            add("danger", svc or "–", f"bekommt den Ordner {src} des Rechners ({what})", f"{what}:{src}")
+        elif not (src == stack_dir or src.startswith(stack_dir.rstrip("/") + "/") or any(src == r or src.startswith(r + "/") for r in OK_BIND_ROOTS)):
+            add("warn", svc or "–", f"bekommt den Ordner {src} ({what}, außerhalb des Stacks)", f"{what}:{src}")
     return out
 
 
@@ -464,12 +508,24 @@ def updates_for(rows: list[dict]) -> list[str]:
 
 
 def job_running(name: str) -> str | None:
-    # key=value: systemctl prints properties in its own order, not in the order asked for
-    r = _run(["systemctl", "show", f"{UNIT.format(name)}.service", "-p", "ActiveState", "-p", "Description"], timeout=10)
-    p = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
-    if p.get("ActiveState") in ("active", "activating", "deactivating"):
-        return p.get("Description", "").removeprefix("akari stack ").split(" ")[0] or "job"
-    return None
+    return jobs_running([name]).get(name)
+
+
+def jobs_running(names: list[str]) -> dict[str, str]:
+    """The job each of these stacks is doing now (name → up, backup, …), from one systemctl call for all:
+    the overview asks for every stack each time it is shown."""
+    if not names:
+        return {}
+    units = {f"{UNIT.format(n)}.service": n for n in names}
+    r = _run(["systemctl", "show", *units, "-p", "Id", "-p", "ActiveState", "-p", "Description"], timeout=10)
+    out = {}
+    # one block per unit, blank lines between; key=value in systemctl's own order, not the order asked for
+    for block in r.stdout.split("\n\n"):
+        p = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        n = units.get(p.get("Id", "")) or (names[0] if len(names) == 1 and "Id" not in p else None)
+        if n and p.get("ActiveState") in ("active", "activating", "deactivating"):
+            out[n] = p.get("Description", "").removeprefix("akari stack ").split(" ")[0] or "job"
+    return out
 
 
 def overview(with_updates: bool = True) -> dict:
@@ -481,6 +537,7 @@ def overview(with_updates: bool = True) -> dict:
     except dockersock.DockerUnavailable:
         rows = []
     groups = _group(rows)
+    jobs = jobs_running(sorted(st["stacks"]))
     out = []
     for name, s in sorted(st["stacks"].items()):
         cs = groups.pop(name, [])
@@ -489,7 +546,7 @@ def overview(with_updates: bool = True) -> dict:
         out.append({"name": name, "dir": s["dir"], "adopted": bool(s.get("adopted")), "auto_update": bool(s.get("auto_update")),
                     "backup": bool(s.get("backup")), "state": state, "running": run, "total": len(cs),
                     "containers": [_container(c) for c in cs], "updates": updates_for(cs) if with_updates else [],
-                    "job": job_running(name), "last": st["last"].get(name), "unhealthy": sum(1 for c in cs if "(unhealthy)" in (c.get("Status") or ""))})
+                    "job": jobs.get(name), "last": st["last"].get(name), "unhealthy": sum(1 for c in cs if "(unhealthy)" in (c.get("Status") or ""))})
     foreign = [{"name": p, "running": sum(1 for c in cs if c.get("State") == "running"), "total": len(cs),
                 "dir": (cs[0].get("Labels") or {}).get("com.docker.compose.project.working_dir")} for p, cs in sorted(groups.items())]
     loose = [_container(c) for c in rows if not (c.get("Labels") or {}).get("com.docker.compose.project")
@@ -506,7 +563,7 @@ def backups(name: str) -> list[dict]:
 
 
 def backup_path(name: str, file: str) -> Path:
-    if not re.match(rf"^{re.escape(_name(name))}-\d{{8}}-\d{{6}}\.tar\.gz$", file or ""):
+    if not re.match(rf"^{re.escape(_name(name))}-\d{{8}}-\d{{6}}\.tar\.gz\Z", file or ""):
         raise StackError("Diese Sicherung gibt es nicht.")
     p = BACKUPS / name / file
     if not p.is_file():
@@ -735,7 +792,7 @@ def _restore_one(name: str, s: dict, file: str) -> None:
         if _compose(name, s, "create").returncode != 0:          # the volumes exist again, as Compose makes them
             raise StackError("Compose legt den Stack nicht an.")
         for v in m.get("volumes") or []:
-            if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", v):
+            if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\Z", v):
                 continue
             data = VOLUMES / v / "_data"
             data.mkdir(parents=True, exist_ok=True)
