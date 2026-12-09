@@ -1,3 +1,29 @@
+akari (1.2.10) trixie; urgency=medium
+
+  * Browser: Akari's own browser runs on Chromium instead of Firefox.
+    Chromium runs headless on the server, driven over the DevTools protocol
+    through a pipe (never a port other accounts could reach); tabs, address
+    bar, menus, dialogs, downloads and uploads are Akari's own interface.
+    One browser per desktop with its own profile. akari-desktop depends on
+    chromium instead of firefox-esr.
+  * Security: the Compose check of Docker stacks no longer has ways around
+    it. Named volumes that are binds in disguise (driver_opts device=/etc),
+    secrets and configs read from files, volumes_from, pid: container:,
+    device_cgroup_rules, privileged builds, build contexts and the parents
+    of system folders (/var, /srv, /data) now count as dangers that an
+    admin must allow, and never from Lucent.
+  * Security: signing in counts every try as it starts, so tries sent all
+    at once no longer slip past the brake; what is remembered about failed
+    tries, pending sign-ins with Lucent and idle sessions is bounded.
+  * Security: a fleet request that waits cannot be replaced by another key
+    under the same name; input checks no longer accept a trailing newline.
+  * Faster: akarid keeps the accounts until something they come from
+    changes, sees that a session runs with one connect to its socket
+    instead of systemctl on the event loop, and asks systemctl once for all
+    stacks in the overview.
+
+ -- Akari OS <packages@lucya.systems>  Wed, 09 Dec 2026 12:53:23 +0900
+
 akari (1.2.9) trixie; urgency=medium
 
   * Dateien no longer hangs: a closed video preview or a thumbnail scrolled
