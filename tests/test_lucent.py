@@ -208,6 +208,38 @@ def test_events_come_from_the_outbox_and_failed_services_are_one(client, paired,
     assert [e["type"] for e in ev] == ["service.recovered"]
 
 
+# ---- actions of the manifest (AUDIT M9) -------------------------------------------------------
+@pytest.mark.parametrize("aid", ["logout-all", "updates", "restart-failed"])
+def test_actions_need_a_linked_admin(client, paired, monkeypatch, aid):
+    done = []
+
+    async def stop(uid):
+        done.append("stop")
+    people = [SimpleNamespace(name="ada", uid=1000, admin=True, lucent_email="ada@example.org")]
+    monkeypatch.setattr(accounts, "all", lambda: people)
+    monkeypatch.setattr(lucent.agents, "running", lambda uid: True)
+    monkeypatch.setattr(lucent.agents, "stop", stop)
+    monkeypatch.setattr(lucent.host, "upgradable", lambda: ["bash"])
+    monkeypatch.setattr(lucent.host, "start", lambda what: done.append(what))
+    monkeypatch.setattr(lucent.services, "failed", lambda: ["x.service"])
+    monkeypatch.setattr(lucent.services, "act", lambda name, what: done.append(what))
+    asked = []
+
+    def post(**body):
+        return client.post(f"/lucent/v1/actions/{aid}", json={"by": "lucent:ada@example.org", **body}, headers=bearer())
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: asked.append(sub))
+    r = post()                                                       # only the e-mail: not enough, though it is an admin's
+    assert r.status_code == 403 and "Lucent aktualisieren" in r.json()["detail"]
+    assert post(person={"email": "ada@example.org"}).status_code == 403
+    assert post(person=ADMIN).status_code == 403                     # linked to nobody
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: SimpleNamespace(name="kim", admin=False))
+    assert post(person=ADMIN).status_code == 403
+    assert done == [] and asked == ["https://lucent.test#p1"]
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: people[0])
+    r = post(person=ADMIN)
+    assert r.status_code == 200 and r.json()["ok"] and len(done) == 1
+
+
 # ---- stacks ---------------------------------------------------------------------------------
 def test_a_stack_from_lucent_with_dangers_is_refused_and_not_written(client, paired, admin, tmp_path, monkeypatch):
     from akari import stacks
