@@ -38,6 +38,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .netcfg import plain
+
 STORE = Path(os.environ.get("AKARI_PROXY", "/etc/akari/proxy.json"))
 CADDY_DIR = Path(os.environ.get("AKARI_CADDY_DIR", "/etc/akari/caddy"))
 CADDYFILE = Path(os.environ.get("AKARI_CADDYFILE", "/etc/akari/Caddyfile"))
@@ -124,7 +126,7 @@ def check_external(ext: dict) -> dict:
         if not a:
             continue
         try:
-            net = ipaddress.ip_network(a, strict=False)
+            net = ipaddress.ip_network(plain(a), strict=False)
         except ValueError:
             raise ProxyError(f"„{a}“ ist keine Adresse: so wie 192.168.1.5 oder 192.168.1.0/28.") from None
         if net.prefixlen < (24 if net.version == 4 else 64):

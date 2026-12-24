@@ -1,11 +1,14 @@
 """The network and the firewall, changed safely (netcfg.py, firewall.py): what a restart does to a change
-nobody kept."""
+nobody kept, and what counts as an address."""
 import json
 import time
 
 import pytest
 
-from akari import firewall, netcfg
+from akari import firewall, netcfg, proxy, vpn
+
+EVIL = "fe80::1%x\nPostUp = touch /tmp/x\n"
+
 
 @pytest.fixture()
 def machine(tmp_path, monkeypatch):
@@ -73,3 +76,26 @@ def test_a_network_nobody_kept_goes_back_before_the_network_comes_up(machine, mo
     firewall.main()
     assert not f.exists() and netcfg.IFUPDOWN.read_text() == "iface eth0 inet dhcp\n" and netcfg.pending() is None
     assert machine == []                                  # only files: the network is not up yet
+
+
+@pytest.mark.parametrize("v", ["192.168.1.0/24", "fd00::1", "fe80::1%eth0", "10.0.0.1/255.255.255.0"])
+def test_addresses_as_people_write_them(v):
+    assert netcfg.plain(f" {v} ") == v
+
+
+@pytest.mark.parametrize("v", [EVIL, "fe80::1%a b", "fe80::%x; flush ruleset/64", "", None, "fe80::1%"])
+def test_nothing_else_passes_as_an_address(v):
+    with pytest.raises(ValueError):
+        netcfg.plain(v)
+
+
+def test_no_line_break_reaches_a_configuration_file(monkeypatch):
+    monkeypatch.setattr(vpn, "lans", lambda: [])
+    net = "fe80::%x accept\n    tcp dport 1 accept #/64"
+    for call in (lambda: vpn.check_settings({"dns": EVIL}, dict(vpn.DEFAULT)), lambda: vpn.check_settings({"endpoint": EVIL}, dict(vpn.DEFAULT)),
+                 lambda: firewall.check_rule({"port": "80", "from": net}), lambda: firewall.check_containers({"ports": {"80/tcp": net}}),
+                 lambda: proxy.check_external({"on": True, "addresses": [net]}),
+                 lambda: netcfg.check("lo", {"mode": "dhcp", "dns": [EVIL]}),
+                 lambda: netcfg.check("lo", {"mode": "static", "address": "fe80::1%x\n[Route]\n/64"})):
+        with pytest.raises(ValueError):
+            call()

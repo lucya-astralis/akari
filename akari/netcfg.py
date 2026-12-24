@@ -43,8 +43,20 @@ WAIT = 90
 PORT = re.compile(r"^[A-Za-z0-9_.:@-]{1,15}\Z")
 
 
+ADDRESS = re.compile(r"[0-9A-Fa-f:.]+(%[A-Za-z0-9_.-]{1,15})?(/[0-9.]{1,15})?")
+
+
 class NetError(ValueError):
     pass
+
+
+def plain(v) -> str:
+    """An address as written, for ipaddress to read: that takes anything after a % (a port's name),
+    also spaces and line breaks, which would end up in a configuration file. ValueError."""
+    v = str(v or "").strip()
+    if not ADDRESS.fullmatch(v):
+        raise ValueError(v)
+    return v
 
 
 def boot_id() -> str:
@@ -138,7 +150,7 @@ def check(port: str, s: dict) -> dict:
     dns = [d.strip() for d in (s.get("dns") or []) if str(d).strip()]
     for d in dns:
         try:
-            ipaddress.ip_address(d)
+            ipaddress.ip_address(plain(d))
         except ValueError:
             raise NetError(f"{d} ist keine IP-Adresse für DNS.") from None
     if mode == "dhcp":
@@ -146,7 +158,7 @@ def check(port: str, s: dict) -> dict:
     if mode != "static":
         raise NetError("Automatisch (DHCP) oder fest.")
     try:
-        net = ipaddress.ip_interface((s.get("address") or "").strip())
+        net = ipaddress.ip_interface(plain(s.get("address")))
     except ValueError:
         raise NetError("Die Adresse mit Präfix, zum Beispiel 192.168.1.10/24.") from None
     if net.network.prefixlen == net.max_prefixlen:
@@ -154,7 +166,7 @@ def check(port: str, s: dict) -> dict:
     gw = (s.get("gateway") or "").strip()
     if gw:
         try:
-            g = ipaddress.ip_address(gw)
+            g = ipaddress.ip_address(plain(gw))
         except ValueError:
             raise NetError("Das Gateway ist keine IP-Adresse.") from None
         if g not in net.network:

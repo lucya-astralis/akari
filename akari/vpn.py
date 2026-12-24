@@ -36,6 +36,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from .netcfg import plain
+
 STORE = Path(os.environ.get("AKARI_VPN", "/etc/akari/vpn.json"))
 WG_DIR = Path(os.environ.get("AKARI_WG_DIR", "/etc/wireguard"))
 IFACE = "akari0"
@@ -121,7 +123,7 @@ def check_settings(new: dict, old: dict) -> dict:
         d = str(new["dns"]).strip()
         if d:
             try:
-                ipaddress.ip_address(d)
+                ipaddress.ip_address(plain(d))
             except ValueError:
                 raise VpnError("Der DNS-Server ist eine IP-Adresse, zum Beispiel 192.168.1.1.") from None
         s["dns"] = d
@@ -142,7 +144,7 @@ def check_settings(new: dict, old: dict) -> dict:
 
 def _is_host(e: str) -> bool:
     with contextlib.suppress(ValueError):
-        ipaddress.ip_address(e.strip("[]"))
+        ipaddress.ip_address(plain(e.strip("[]")))
         return True
     return bool(HOST.match(e))
 

@@ -33,7 +33,7 @@ import sys
 import time
 from pathlib import Path
 
-from .netcfg import boot_id, stale
+from .netcfg import boot_id, plain, stale
 
 STORE = Path(os.environ.get("AKARI_FIREWALL", "/etc/akari/firewall.json"))
 NFT = Path(os.environ.get("AKARI_FIREWALL_NFT", "/etc/akari/firewall.nft"))
@@ -75,7 +75,7 @@ def _container_from(v) -> str:
     if v in CONTAINER_FROM:
         return v
     try:
-        return str(ipaddress.ip_network(v, strict=False))
+        return str(ipaddress.ip_network(plain(v), strict=False))
     except ValueError:
         raise FirewallError("Container-Port: von überall (any), aus dem lokalen Netz (lan), nur vom Reverse Proxy (proxy), "
                             "gesperrt (closed) oder ein Netz wie 192.168.1.0/24.") from None
@@ -112,7 +112,7 @@ def check_rule(r: dict) -> dict:
     src = str(r.get("from") or "any").strip()
     if src not in ("any", "lan"):
         try:
-            src = str(ipaddress.ip_network(src, strict=False))
+            src = str(ipaddress.ip_network(plain(src), strict=False))
         except ValueError:
             raise FirewallError("Von überall, aus dem lokalen Netz, oder ein Netz wie 192.168.1.0/24.") from None
     return {"port": port, "from": src, "comment": str(r.get("comment") or "")[:80]}
