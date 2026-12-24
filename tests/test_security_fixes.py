@@ -1,10 +1,55 @@
 """What the code review of December 2026 found, so that it stays fixed."""
 import io
+import json
 
+import httpx
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
-from akari import avatars
+from akari import accounts, agents, auth, avatars, gateway
+
+
+# ---------- the Host header decides nothing ----------
+
+@pytest.mark.parametrize("host", ["testserver/api/login?x=", "testserver/x?y=", "testserver/x#"])
+def test_a_bent_host_header_does_not_open_the_door(host):
+    c = TestClient(gateway.app)
+    assert c.get("/api/gibt-es-nicht").status_code == 401
+    r = c.get("/api/gibt-es-nicht", headers={"host": host})
+    assert r.status_code in (400, 401)                                  # 400: a server that refuses the header
+    r = c.post("/api/gibt-es-nicht", headers={"host": host, "origin": "https://evil.example"})
+    assert r.status_code in (400, 403)
+
+
+@pytest.mark.parametrize("asked,passed", [
+    ("/api/fs/list", "/api/fs/list"),
+    ("/api/fs/a%20b", "/api/fs/a%20b"),
+    ("/api/fs/x%3Fpath=y", "/api/fs/x%3Fpath%3Dy"),                 # part of the name, never a query
+])
+def test_a_request_reaches_the_session_agent_as_it_was_asked(monkeypatch, asked, passed):
+    seen = []
+
+    async def agent(req):
+        seen.append(req.url.raw_path.decode())
+        return httpx.Response(200, stream=httpx.ByteStream(b'{"ok": true}'), headers={"content-type": "application/json"})
+
+    class Acct:
+        uid, name = 1000, "kim"
+
+    class S:
+        name, desktop = "kim", None
+
+    async def ensure(_acct):
+        return None
+    monkeypatch.setattr(auth, "current", lambda _r: S())
+    monkeypatch.setattr(accounts, "get", lambda _n: Acct())
+    monkeypatch.setattr(agents, "ensure", ensure)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(agent), base_url="http://agent")
+    monkeypatch.setattr(gateway, "_client", lambda _uid: client)
+    r = TestClient(gateway.app).get(asked + "?a=1")
+    assert r.status_code == 200 and json.loads(r.text) == {"ok": True}
+    assert seen == [passed + "?a=1"]
 
 
 # ---------- only the accepted picture formats reach a parser ----------

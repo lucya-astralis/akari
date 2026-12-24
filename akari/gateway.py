@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import time
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket
@@ -62,9 +63,15 @@ def _secure(resp: Response) -> Response:
     return resp
 
 
+def _path(request: Request) -> str:
+    """The path the routes are matched against. Not request.url.path: that is put together from the
+    Host header, which the caller chooses, and with a bent one it is another path."""
+    return request.scope["path"]
+
+
 @app.middleware("http")
 async def door(request: Request, call_next):
-    path = request.url.path
+    path = _path(request)
     if path in ("/", "/index.html"):
         s = auth.current(request)
         # the desktop only once a desktop is chosen; until then the login screen asks which
@@ -408,7 +415,7 @@ def _client(uid: int) -> httpx.AsyncClient:
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
 async def to_agent(rest: str, request: Request) -> Response:
-    path = request.url.path
+    path = _path(request)
     if not path.startswith(AGENT_PATHS):
         raise HTTPException(404, "Gibt es nicht.")
     acct, s = _me(request), auth.current(request)
@@ -417,7 +424,7 @@ async def to_agent(rest: str, request: Request) -> Response:
     headers = {k: v for k, v in request.headers.items() if k in ("content-type", "content-length", "range", "if-range")}
     if s and s.desktop:
         headers[DESKTOP_HEADER] = s.desktop
-    req = c.build_request(request.method, path, params=request.query_params, headers=headers, content=request.stream())
+    req = c.build_request(request.method, quote(path), params=request.query_params, headers=headers, content=request.stream())
     try:
         resp = await c.send(req, stream=True)
     except httpx.HTTPError:
