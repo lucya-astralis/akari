@@ -903,19 +903,84 @@ def _extract(tar: tarfile.TarFile, prefix: str, dest: Path) -> int:
     return len(out)
 
 
+def _read_member(tar: tarfile.TarFile, path: str, most: int) -> str | None:
+    """A text file of the archive as extracting would leave it (the last of that name); None: not a plain file there."""
+    found = None
+    for m in tar.getmembers():
+        if os.path.normpath(m.name) == path:
+            found = m
+    if found is None or not found.isreg():
+        return None
+    if found.size > most:
+        raise StackError(f"{path.split('/')[-1]} in der Sicherung ist zu groß.")
+    return tar.extractfile(found).read().decode("utf-8", errors="replace")
+
+
+def _own_volumes(name: str) -> tuple[set[str], dict[str, dict]]:
+    """The stack's volumes (a container of it has them, or Compose made them for it), and the labels of all there are."""
+    there = {v["Name"]: v.get("Labels") or {} for v in (dockersock.get("/volumes") or {}).get("Volumes") or []}
+    mounted = {m.get("Name") for c in dockersock.containers(project=name) for m in c.get("Mounts") or [] if m.get("Type") == "volume"}
+    return {v for v in there if v in mounted or there[v].get("com.docker.compose.project") == name}, there
+
+
+def _check_backup(name: str, s: dict, tar: tarfile.TarFile) -> list[str]:
+    """Before anything stops: is it this stack's, does its Compose file want nothing nobody allowed, and are the
+    volumes it would overwrite the stack's own? Returns the volumes to bring back."""
+    try:
+        m = json.loads(_read_member(tar, "akari-backup.json", 1024 * 1024) or "")
+    except ValueError:
+        m = None
+    vols = m.get("volumes") or [] if isinstance(m, dict) else None
+    if not isinstance(vols, list) or not all(isinstance(v, str) and re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\Z", v) for v in vols):
+        raise StackError("Das ist keine Sicherung von Akari.")
+    if m.get("stack") != name:
+        raise StackError("Diese Sicherung gehört zu einem anderen Stack.")
+
+    compose = _read_member(tar, f"stack/{compose_file(s).name}", MAX_COMPOSE)
+    if compose is not None:
+        env, now = _read_member(tar, "stack/.env", MAX_ENV), Path(s["dir"]) / ".env"
+        if env is None:
+            env = now.read_text(encoding="utf-8") if now.is_file() else ""
+        _env_ok(env)
+        bad = file_reads(compose, s["dir"])
+        if not bad or s.get("risky_ok"):         # else Compose does not even read it
+            try:
+                found = check(name, compose, env, s["dir"])
+                bad = risky(found["findings"]) if s.get("risky_ok") != found["fingerprint"] else []
+            except StackError as e:              # a file beside it is only in the backup: _gate looks again once it is there
+                _say(f"Ganz prüfen lässt sich die Compose-Datei erst nach dem Auspacken: {e}")
+                bad = []
+        if bad:
+            raise StackError("Nichts geändert: Die Compose-Datei der Sicherung will Rechte, die hier niemand erlaubt hat. "
+                             "Erst im Editor eintragen und erlauben. " + "; ".join(f"{f['service']}: {f['text']}" for f in bad))
+
+    own, there = _own_volumes(name)
+    foreign = [v for v in vols if v in there and v not in own and not re.match(r"^[0-9a-f]{64}\Z", v)]
+    if foreign:
+        raise StackError(f"Nichts geändert: Diese Volumes gehören nicht zu diesem Stack: {', '.join(foreign)}. "
+                         "Benutzt er sie doch, ihn erst starten, dann wiederherstellen.")
+    return vols
+
+
 def _restore_one(name: str, s: dict, file: str) -> None:
     """Back to a backup: the stack down, its folder's files and its volumes as they were, the stack up."""
     src = backup_path(name, file)
     with tarfile.open(src, "r:gz") as tar:
-        m = json.loads(tar.extractfile("akari-backup.json").read())
-        if m.get("stack") != name:
-            raise StackError("Diese Sicherung gehört zu einem anderen Stack.")
+        vols = _check_backup(name, s, tar)
         _compose(name, s, "down", timeout=600)
         _say(f"Ordner: {_extract(tar, 'stack', Path(s['dir']))} Einträge")
+        try:
+            _gate(name, s)               # the files as they lie there now, with all they include: before Compose makes anything
+        except StackRisk as e:
+            raise StackError("Der Stack bleibt angehalten, seine Volumes sind unverändert: Die Dateien der Sicherung wollen Rechte, "
+                             "die hier niemand erlaubt hat. Erlauben, dann noch einmal wiederherstellen. "
+                             + "; ".join(f"{f['service']}: {f['text']}" for f in e.findings)) from None
         if _compose(name, s, "create").returncode != 0:          # the volumes exist again, as Compose makes them
             raise StackError("Compose legt den Stack nicht an.")
-        for v in m.get("volumes") or []:
-            if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\Z", v):
+        own = _own_volumes(name)[0]
+        for v in vols:
+            if v not in own:
+                _say(f"Volume {v}: übersprungen, der Stack benutzt es nicht mehr")
                 continue
             data = VOLUMES / v / "_data"
             data.mkdir(parents=True, exist_ok=True)

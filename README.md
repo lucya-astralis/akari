@@ -310,7 +310,10 @@ ohne Handarbeit und sicher.
   und packt Ordner und benannte Volumes nach `/srv/backups/stacks/NAME/`
   (`0600`, die letzten sieben). Wiederherstellen ersetzt beides; das Auspacken
   lässt nichts außerhalb seines Platzes zu (keine Geräte, kein `..`, nichts
-  durch Verweise, kein setuid), Besitzer bleiben.
+  durch Verweise, kein setuid), Besitzer bleiben. Bevor etwas anhält, prüft
+  Akari die Compose-Datei der Sicherung wie jede andere (Gefahren nur, wenn sie
+  erlaubt sind) und ob die Volumes darin zu diesem Stack gehören; nach dem
+  Auspacken prüft es noch einmal, was jetzt wirklich im Ordner liegt.
 - **Adressen**: ein Name mit HTTPS für einen Container-Port, von Caddy (Let's
   Encrypt oder Caddys eigenes Zertifikat), für alle oder nur das lokale Netz.
   Ein Name führt nur zu `127.0.0.1:PORT`, nie zu Akaris eigenen Türen; was Akari

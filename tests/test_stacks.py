@@ -377,3 +377,113 @@ def test_the_jobs_of_all_stacks_come_from_one_systemctl_call(monkeypatch):
     monkeypatch.setattr(stacks, "_run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, out, ""))
     assert stacks.jobs_running(["db", "web", "wiki"]) == {"web": "backup", "wiki": "restore"}
     assert len(calls) == 1 and stacks.jobs_running([]) == {} and len(calls) == 1
+
+
+# ---- a restore checks the backup, not only what is there now (AUDIT N7) ---------
+@pytest.fixture()
+def restore(place, tmp_path, monkeypatch):
+    """A stack web with a volume, another stack's volume beside it, and what Compose is asked to do."""
+    import json
+    import subprocess
+    monkeypatch.setattr(stacks, "BACKUPS", tmp_path / "backups")
+    monkeypatch.setattr(stacks, "VOLUMES", tmp_path / "volumes")
+    stacks.save("web", "services: {}\n", "A=1\n", new=True)
+    d = stacks.ROOT / "web"
+
+    def check(name, compose, env="", stack_dir=None, **_):
+        inc = d / "more.yaml"
+        if "more.yaml" in compose and not inc.exists():
+            raise stacks.StackError("Compose nimmt die Datei so nicht an: more.yaml fehlt")
+        f = DANGER if "privileged" in compose or ("more.yaml" in compose and "privileged" in inc.read_text()) else []
+        return {"ok": True, "findings": f, "fingerprint": stacks.fingerprint(f), "services": ["app"]}
+    monkeypatch.setattr(stacks, "check", check)
+    docker = {"web_db": {"com.docker.compose.project": "web"}, "shop_db": {"com.docker.compose.project": "shop"},
+              "hand": {}, "f" * 64: {"com.docker.volume.anonymous": ""}}
+    mounted = ["web_db"]
+    for v in docker:
+        (stacks.VOLUMES / v / "_data").mkdir(parents=True)
+        (stacks.VOLUMES / v / "_data" / "old").write_text("old")
+    monkeypatch.setattr(stacks.dockersock, "get", lambda path, *a, **k: {"Volumes": [{"Name": n, "Labels": x} for n, x in docker.items()]})
+    monkeypatch.setattr(stacks.dockersock, "containers", lambda *a, **k: [{"Mounts": [{"Type": "volume", "Name": v} for v in mounted]}])
+    asked = []
+
+    def compose(name, s, *args, **_):
+        asked.append(args[0])
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(stacks, "_compose", compose)
+    file = "web-20261224-120000.tar.gz"
+
+    def run(compose="services: {}  # old\n", vols=("web_db",), more=(), manifest=None):
+        (stacks.BACKUPS / "web").mkdir(parents=True, exist_ok=True)
+        head = json.dumps({"stack": "web", "volumes": list(vols)} if manifest is None else manifest).encode()
+        me = os.getuid()
+        members = [_file("akari-backup.json", head, uid=me), _file("stack/compose.yaml", compose.encode(), uid=me),
+                   *(_file(n, x, uid=me) for n, x in more), *(_file(f"volumes/{v}/new", b"new", uid=me) for v in vols)]
+        with tarfile.open(stacks.BACKUPS / "web" / file, "w:gz") as t:
+            for m, data in members:
+                t.addfile(m, io.BytesIO(data))
+        asked.clear()
+        ok = stacks.job_main(["restore", "web", file]) == 0
+        return ok, stacks.load()["last"]["web"]["note"]
+    run.asked, run.mounted, run.docker, run.dir = asked, mounted, docker, d
+    run.has = lambda v: sorted(p.name for p in (stacks.VOLUMES / v / "_data").iterdir())
+    return run
+
+
+def test_a_restore_brings_back_files_and_volumes(restore):
+    assert restore() == (True, "")
+    assert restore.asked == ["down", "create", "up"] and restore.has("web_db") == ["new"]
+    assert "# old" in (restore.dir / "compose.yaml").read_text()
+
+
+def test_a_backup_with_dangers_nobody_allowed_stops_nothing(restore):
+    ok, note = restore("services: {app: {privileged: true}}\n")
+    assert not ok and "läuft privilegiert" in note
+    assert restore.asked == [] and restore.has("web_db") == ["old"]
+    assert "privileged" not in (restore.dir / "compose.yaml").read_text()
+    stacks._change(lambda st: st["stacks"]["web"].update(risky_ok=stacks.fingerprint(DANGER)))
+    assert restore("services: {app: {privileged: true}}\n")[0]                       # allowed: as before
+
+
+def test_the_last_file_of_a_name_counts_as_in_extracting(restore):
+    ok, _ = restore(more=[("stack/./compose.yaml", b"services: {app: {privileged: true}}")])
+    assert not ok and restore.asked == []
+
+
+def test_files_outside_the_stack_are_refused_before_compose_reads_them(restore, monkeypatch):
+    monkeypatch.setattr(stacks, "check", lambda *a, **k: pytest.fail("Compose read it"))
+    ok, note = restore("services: {app: {image: x, env_file: /etc/shadow}}\n")
+    assert not ok and "/etc/shadow" in note and restore.asked == []
+
+
+def test_what_shows_only_after_unpacking_is_not_started(restore):
+    inc = "include: [more.yaml]\nservices: {}\n"
+    ok, note = restore(inc, more=[("stack/more.yaml", b"services: {app: {privileged: true}}")])
+    assert not ok and "bleibt angehalten" in note
+    assert restore.asked == ["down"] and restore.has("web_db") == ["old"]
+    (restore.dir / "more.yaml").unlink()
+    (restore.dir / "compose.yaml").write_text("services: {}\n")
+    assert restore(inc, more=[("stack/more.yaml", b"services: {}")])[0]               # a file only the backup has is no obstacle
+
+
+@pytest.mark.parametrize("v", ["shop_db", "hand"])
+def test_a_backup_cannot_overwrite_the_volumes_of_others(restore, v):
+    ok, note = restore(vols=("web_db", v))
+    assert not ok and v in note and restore.asked == []
+    assert restore.has(v) == ["old"] and restore.has("web_db") == ["old"]
+    restore.mounted.append(v)                                                       # the stack really uses it
+    assert restore(vols=("web_db", v))[0] and restore.has(v) == ["new"]
+
+
+def test_volumes_the_stack_no_longer_has_are_left_out(restore):
+    gone = "f" * 64
+    assert restore(vols=("web_db", gone, "web_never"))[0]
+    assert restore.has("web_db") == ["new"] and restore.has(gone) == ["old"]
+    assert not (stacks.VOLUMES / "web_never").exists()
+
+
+@pytest.mark.parametrize("manifest", [[], "x", {"stack": "shop"}, {"stack": "web", "volumes": [7]}, {"stack": "web", "volumes": "web_db"},
+                                      {"stack": "web", "volumes": ["../../etc"]}])
+def test_a_manifest_that_is_none_stops_nothing(restore, manifest):
+    ok, note = restore(manifest=manifest)
+    assert not ok and note and restore.asked == []
