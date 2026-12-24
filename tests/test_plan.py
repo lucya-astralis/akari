@@ -59,3 +59,57 @@ def test_bad_plans_are_refused(text, msg):
 def test_unknown_roles_are_refused(machine):
     with pytest.raises(plan.PlanError, match="Rolle"):
         plan.steps({"roles": {"add": ["teleporter"]}})
+
+
+# ---------- root writes into a home: links there are never followed ----------
+
+@pytest.fixture()
+def home(tmp_path, monkeypatch):
+    import os
+    import pwd
+    me = pwd.getpwuid(os.getuid())
+    h = tmp_path / "home"
+    h.mkdir()
+    monkeypatch.setattr(plan.pwd, "getpwnam", lambda _n: pwd.struct_passwd((me.pw_name, "x", me.pw_uid, me.pw_gid, "", str(h), "/bin/sh")))
+    return h
+
+
+def test_keys_are_added_to_what_is_there(home):
+    plan._add_keys("lucy", ["ssh-ed25519 AAAA a"])
+    plan._add_keys("lucy", ["ssh-ed25519 AAAA a", "ssh-ed25519 BBBB b"])
+    f = home / ".ssh" / "authorized_keys"
+    assert f.read_text() == "ssh-ed25519 AAAA a\nssh-ed25519 BBBB b\n"
+    assert f.stat().st_mode & 0o777 == 0o600 and f.parent.stat().st_mode & 0o777 == 0o700
+    assert plan._keys("lucy") == ["ssh-ed25519 AAAA a", "ssh-ed25519 BBBB b"] and len(list(f.parent.iterdir())) == 1
+
+
+def test_a_link_in_place_of_the_keys_is_not_followed(home, tmp_path):
+    target = tmp_path / "shadow"
+    target.write_text("root:secret\n")
+    (home / ".ssh").mkdir()
+    (home / ".ssh" / "authorized_keys").symlink_to(target)
+    assert plan._keys("lucy") == []
+    with pytest.raises(plan.PlanError, match="gewöhnliche Datei"):
+        plan._add_keys("lucy", ["ssh-ed25519 AAAA a"])
+    assert target.read_text() == "root:secret\n"
+
+
+def test_a_link_in_place_of_the_folder_is_not_followed(home, tmp_path):
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    (home / ".ssh").symlink_to(etc)
+    with pytest.raises(plan.PlanError):
+        plan._add_keys("lucy", ["ssh-ed25519 AAAA a"])
+    assert list(etc.iterdir()) == []
+
+
+def test_a_key_with_a_line_break_is_refused(home):
+    with pytest.raises(plan.PlanError, match="eine Zeile"):
+        plan._add_keys("lucy", ["ssh-ed25519 AAAA a\nssh-ed25519 BBBB b"])
+    assert not (home / ".ssh").exists()
+
+
+def test_odd_characters_and_ports_survive_the_file():
+    p = {"shares": [{"name": "x", "comment": 'a\tb "c" \\ \x1b\x7f é'}],
+         "network": {"eth0.100": {"mode": "dhcp", "address": "", "gateway": "", "dns": []}}}
+    assert plan.read(plan.write(p)) == p

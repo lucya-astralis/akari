@@ -25,11 +25,16 @@ TOML: Python reads it (tomllib); write() is a small writer for exactly this."""
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import json
 import os
 import pwd
+import re
+import secrets
+import stat
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Callable
 
 from . import accounts, firewall, host, netcfg, roles, shares
@@ -44,11 +49,48 @@ class PlanError(ValueError):
 
 # ---------- reading the machine ----------
 
+@contextlib.contextmanager
+def _ssh_dir(p: pwd.struct_passwd, make: bool = False):
+    """The account's ~/.ssh as an open folder. Akari is root here and the home is the account's:
+    a link put in its place (to /etc, say) is never followed."""
+    home = os.open(p.pw_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    fd = -1
+    try:
+        made = False
+        if make:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(".ssh", 0o700, dir_fd=home)
+                made = True
+        fd = os.open(".ssh", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=home)
+        if made:
+            os.fchown(fd, p.pw_uid, p.pw_gid)
+        elif os.fstat(fd).st_uid != p.pw_uid:
+            raise PermissionError(errno.EPERM, "~/.ssh")
+        yield fd
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        os.close(home)
+
+
+def _read_keys(p: pwd.struct_passwd, folder: int) -> list[str]:
+    try:
+        fd = os.open("authorized_keys", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+    except FileNotFoundError:
+        return []
+    with os.fdopen(fd, encoding="utf-8") as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid not in (0, p.pw_uid):
+            raise PermissionError(errno.EPERM, "authorized_keys")
+        return f.read().splitlines()
+
+
 def _keys(name: str) -> list[str]:
     try:
-        home = Path(pwd.getpwnam(name).pw_dir)
-        lines = (home / ".ssh" / "authorized_keys").read_text(encoding="utf-8").splitlines()
-    except (KeyError, OSError):
+        p = pwd.getpwnam(name)
+        with _ssh_dir(p) as folder:
+            lines = _read_keys(p, folder)
+    except (KeyError, OSError, ValueError):
         return []
     return [l.strip() for l in lines if l.strip() and not l.lstrip().startswith("#")]
 
@@ -83,8 +125,12 @@ def _value(v) -> str:
         return "{ " + ", ".join(f"{k} = {_value(x)}" for k, x in v.items()) + " }"
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_value(x) for x in v) + "]"
-    s = str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    return f'"{s}"'
+    return json.dumps(str(v), ensure_ascii=False).replace("\x7f", "\\u007f")      # JSON's escapes are TOML's too
+
+
+def _key(k: str) -> str:
+    """A name as TOML's key: a port like eth0.100 needs its quotes."""
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else _value(k)
 
 
 def write(plan: dict) -> str:
@@ -100,7 +146,7 @@ def write(plan: dict) -> str:
             out += [f"{k} = {_value(v)}" for k, v in item.items()]
             out.append("")
     for port, s in (plan.get("network") or {}).items():
-        out.append(f"[network.{port}]")
+        out.append(f"[network.{_key(port)}]")
         out += [f"{k} = {_value(v)}" for k, v in s.items()]
         out.append("")
     return "\n".join(out)
@@ -238,16 +284,27 @@ def _ssh_password(name: str, on: bool) -> None:
 
 def _add_keys(name: str, keys: list[str]) -> None:
     """Into the account's ~/.ssh/authorized_keys, as it would write them itself (sshd's StrictModes)."""
+    if any("\n" in k.strip() or "\r" in k.strip() for k in keys):
+        raise PlanError(f"Konto {name}: ein SSH-Schlüssel ist eine Zeile.")
     p = pwd.getpwnam(name)
-    d = Path(p.pw_dir) / ".ssh"
-    d.mkdir(mode=0o700, exist_ok=True)
-    f = d / "authorized_keys"
-    have = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
-    lines = have + [k.strip() for k in keys if k.strip() not in have]
-    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.chmod(f, 0o600)
-    for x in (d, f):
-        os.chown(x, p.pw_uid, p.pw_gid)
+    try:
+        with _ssh_dir(p, make=True) as folder:
+            have = _read_keys(p, folder)
+            lines = have + [k.strip() for k in keys if k.strip() not in have]
+            tmp = f".authorized_keys.{secrets.token_hex(6)}"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+                    f.flush()
+                    os.fchown(fd, p.pw_uid, p.pw_gid)
+                os.replace(tmp, "authorized_keys", src_dir_fd=folder, dst_dir_fd=folder)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp, dir_fd=folder)
+                raise
+    except OSError as e:
+        raise PlanError(f"Konto {name}: ~/.ssh/authorized_keys ist keine gewöhnliche Datei des Kontos ({e.strerror}).") from None
 
 
 def _auto(on: bool) -> None:
