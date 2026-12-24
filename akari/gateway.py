@@ -693,9 +693,10 @@ async def fleet_key() -> dict:
 
 
 @app.post("/api/fleet/join")
-async def fleet_join(body: JoinIn) -> dict:
+async def fleet_join(body: JoinIn, request: Request) -> dict:
+    origin = request.client.host if request.client else ""
     try:
-        return await asyncio.to_thread(fleet.ask_to_join, body.name, body.host, body.port, body.host_key)
+        return await asyncio.to_thread(fleet.ask_to_join, body.name, body.host, body.port, body.host_key, origin)
     except fleet.FleetError as e:
         raise HTTPException(400, str(e))
 

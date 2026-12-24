@@ -23,12 +23,14 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import secrets
 import shlex
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -44,6 +46,8 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\Z")
 HOSTKEY = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/=]{40,}\Z")
 WAIT = 15 * 60               # a request to join is forgotten after this
 MAX_REQUESTS = 10
+MAX_FROM_ONE = 3             # of them from one address
+_asking = threading.Lock()   # requests come in side by side, and all are in one file
 # what the leader may run on a machine (akari-fleet-shell checks the first word after akari)
 ALLOWED = {"status", "plan", "update", "roles", "role", "service", "firewall", "network", "share", "host", "user"}
 
@@ -99,7 +103,26 @@ def requests() -> list[dict]:
     return [r for r in _read(REQUESTS, []) if now - r.get("at", 0) < WAIT]
 
 
-def ask_to_join(name: str, host: str, port: int, host_key: str) -> dict:
+def _net(address: str) -> str:
+    """Whom an address stands for: itself; with IPv6 its /64, one machine has all of that."""
+    try:
+        ip = ipaddress.ip_address((address or "").partition("%")[0])
+    except ValueError:
+        return address or ""
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return str(ip) if ip.version == 4 else str(ipaddress.ip_network((ip, 64), strict=False))
+
+
+def _crowded(reqs: list[dict]) -> dict | None:
+    """The oldest request of the address that has the most open, if one has more than one."""
+    by: dict[str, list[dict]] = {}
+    for r in reqs:
+        by.setdefault(r.get("from", ""), []).append(r)
+    most = max(by.values(), key=len, default=[])
+    return min(most, key=lambda r: r["at"]) if len(most) > 1 else None
+
+
+def ask_to_join(name: str, host: str, port: int, host_key: str, origin: str = "") -> dict:
     """A machine asks to join (no account: it is only a request; someone who manages accepts it)."""
     name = (name or "").strip().lower()
     if not NAME.match(name):
@@ -112,33 +135,43 @@ def ask_to_join(name: str, host: str, port: int, host_key: str) -> dict:
         raise FleetError("Der Port ist ungültig.")
     # anyone may ask, so a request that waits is never replaced by another key under its name:
     # someone else could put theirs in its place, with a code made to look the same
-    open_ = requests()
-    same = next((r for r in open_ if r["name"] == name), None)
-    if same and same["host_key"] != host_key.strip():
-        raise FleetError("Für diesen Namen wartet schon eine Anfrage mit einem anderen Schlüssel. Erst annehmen oder ablehnen.")
-    reqs = [r for r in open_ if r["name"] != name]
-    if len(reqs) >= MAX_REQUESTS:
-        raise FleetError("Zu viele offene Anfragen. Erst die anderen annehmen oder ablehnen.")
-    r = {"id": secrets.token_hex(6), "name": name, "host": host, "port": int(port or 22), "host_key": host_key.strip(),
-         "code": code(key(), host_key.strip()), "at": time.time()}
-    _write(REQUESTS, reqs + [r])
+    origin = _net(origin)
+    with _asking:
+        open_ = requests()
+        same = next((r for r in open_ if r["name"] == name), None)
+        if same and same["host_key"] != host_key.strip():
+            raise FleetError("Für diesen Namen wartet schon eine Anfrage mit einem anderen Schlüssel. Erst annehmen oder ablehnen.")
+        reqs = [r for r in open_ if r["name"] != name]
+        if sum(r.get("from", "") == origin for r in reqs) >= MAX_FROM_ONE:
+            raise FleetError("Von dieser Adresse warten schon genug Anfragen. Erst annehmen oder ablehnen.")
+        if len(reqs) >= MAX_REQUESTS:
+            # full: whoever asked most gives a place, so nobody can hold all of them
+            out = _crowded(reqs)
+            if not out:
+                raise FleetError("Zu viele offene Anfragen. Erst die anderen annehmen oder ablehnen.")
+            reqs = [r for r in reqs if r["id"] != out["id"]]
+        r = {"id": secrets.token_hex(6), "name": name, "host": host, "port": int(port or 22), "host_key": host_key.strip(),
+             "code": code(key(), host_key.strip()), "at": time.time(), "from": origin}
+        _write(REQUESTS, reqs + [r])
     return {"code": r["code"], "leader": os.uname().nodename}
 
 
 def accept(rid: str) -> dict:
-    reqs = requests()
-    r = next((x for x in reqs if x["id"] == rid or x["code"].replace(" ", "") == rid.replace(" ", "")), None)
-    if not r:
-        raise FleetError("Diese Anfrage gibt es nicht (mehr).")
-    m = {"name": r["name"], "host": r["host"], "port": r["port"], "host_key": r["host_key"], "added": int(time.time())}
-    _write(MEMBERS, [x for x in members() if x["name"] != m["name"]] + [m], 0o644)
-    _write(REQUESTS, [x for x in reqs if x["id"] != r["id"]])
+    with _asking:
+        reqs = requests()
+        r = next((x for x in reqs if x["id"] == rid or x["code"].replace(" ", "") == rid.replace(" ", "")), None)
+        if not r:
+            raise FleetError("Diese Anfrage gibt es nicht (mehr).")
+        m = {"name": r["name"], "host": r["host"], "port": r["port"], "host_key": r["host_key"], "added": int(time.time())}
+        _write(MEMBERS, [x for x in members() if x["name"] != m["name"]] + [m], 0o644)
+        _write(REQUESTS, [x for x in reqs if x["id"] != r["id"]])
     _known()
     return m
 
 
 def reject(rid: str) -> None:
-    _write(REQUESTS, [x for x in requests() if x["id"] != rid])
+    with _asking:
+        _write(REQUESTS, [x for x in requests() if x["id"] != rid])
 
 
 def remove(name: str) -> None:

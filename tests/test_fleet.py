@@ -59,3 +59,40 @@ def test_the_leaders_key_runs_akari_only(monkeypatch):
     assert ran == [["sudo", "-n", "/usr/bin/akari", "status", "--json"]]
     fleet.shell("akari plan apply - -y; rm -rf /")                   # one command, no shell: ; is just a word
     assert ran[-1][:5] == ["sudo", "-n", "/usr/bin/akari", "plan", "apply"] and "rm" in ran[-1]
+
+
+def _host(i: int) -> str:
+    return HOST[:-3] + f"{i:03d}"
+
+
+def test_one_address_cannot_take_all_the_places(leader):
+    for i in range(3):
+        fleet.ask_to_join(f"bad{i}", "10.6.6.6", 22, _host(i), "10.6.6.6")
+    with pytest.raises(fleet.FleetError, match="dieser Adresse"):
+        fleet.ask_to_join("bad3", "10.6.6.6", 22, _host(3), "::ffff:10.6.6.6")
+    fleet.ask_to_join("nova", "10.0.0.9", 22, HOST, "10.0.0.9")
+    fleet.ask_to_join("bad0", "10.6.6.6", 22, _host(0), "10.6.6.6")            # the same machine again: no new place
+    assert len(fleet.requests()) == 4
+
+
+def test_an_ipv6_net_counts_as_one(leader):
+    for i in range(3):
+        fleet.ask_to_join(f"bad{i}", "x", 22, _host(i), f"2001:db8:1:2::{i + 1}")
+    with pytest.raises(fleet.FleetError, match="dieser Adresse"):
+        fleet.ask_to_join("bad3", "x", 22, _host(3), "2001:db8:1:2:ffff::9")
+    fleet.ask_to_join("nova", "x", 22, HOST, "2001:db8:1:3::1")
+
+
+def test_when_full_who_asked_most_gives_a_place(leader):
+    for i in range(10):
+        fleet.ask_to_join(f"bad{i}", "x", 22, _host(i), f"10.6.6.{i // 3}")
+    fleet.ask_to_join("nova", "x", 22, HOST, "10.0.0.9")
+    names = [r["name"] for r in fleet.requests()]
+    assert len(names) == 10 and "nova" in names and "bad0" not in names and "bad9" in names
+
+
+def test_requests_sent_at_once_are_all_kept(leader):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda i: fleet.ask_to_join(f"m{i}", "x", 22, _host(i), f"10.0.0.{i}"), range(8)))
+    assert len(fleet.requests()) == 8
