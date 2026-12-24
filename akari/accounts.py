@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import grp
+import hashlib
 import hmac
 import json
 import os
@@ -26,7 +27,7 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config
@@ -75,6 +76,7 @@ class Account:
     avatar: int = 0                # when the picture last changed (0: none, the initial is shown)
     lucent_sub: str | None = None  # the Lucent person this account is linked to ("<issuer>#<sub>")
     lucent_email: str | None = None
+    pw_mark: str = field(default="", repr=False)   # another one after every password change ("": unknown)
 
     def public(self) -> dict:
         return {"name": self.name, "fullname": self.fullname, "admin": self.admin,
@@ -127,6 +129,15 @@ def _locked() -> set[str]:
     return out
 
 
+def _pw_marks() -> dict[str, str]:
+    """Per user a mark of the password in shadow, whoever changed it: Akari, the console or passwd."""
+    try:
+        lines = SOURCES[2].read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    return {f[0]: hashlib.sha256(f[1].encode()).hexdigest() for f in (line.split(":") for line in lines) if len(f) > 1}
+
+
 def _admins() -> set[str]:
     try:
         g = grp.getgrnam(ADMIN_GROUP)
@@ -140,7 +151,7 @@ def _humans() -> list[pwd.struct_passwd]:
             if UID_MIN <= p.pw_uid <= UID_MAX and p.pw_shell not in NO_LOGIN and NAME_RE.match(p.pw_name)]
 
 
-def _account(p: pwd.struct_passwd, admins: set[str], extras: dict[str, dict]) -> Account:
+def _account(p: pwd.struct_passwd, admins: set[str], extras: dict[str, dict], pw_mark: str = "") -> Account:
     x = extras.get(p.pw_name, {})
     home = Path(p.pw_dir)
     created = x.get("created")
@@ -150,7 +161,7 @@ def _account(p: pwd.struct_passwd, admins: set[str], extras: dict[str, dict]) ->
         except OSError:
             created = 0
     return Account(name=p.pw_name, fullname=p.pw_gecos.split(",", 1)[0].strip() or p.pw_name, uid=p.pw_uid,
-                   admin=p.pw_name in admins, created=created, home=home,
+                   admin=p.pw_name in admins, created=created, home=home, pw_mark=pw_mark,
                    **{k: x[k] for k in EXTRAS if k in x and k != "created"})
 
 
@@ -191,8 +202,8 @@ def all() -> list[Account]:  # noqa: A001 - the module reads as accounts.all()
     if hit and hit[0] == sig and now - hit[1] < CACHE_SECONDS:
         return list(hit[2])
     with _lock:
-        admins, extras, locked = _admins(), _load(), _locked()
-        out = sorted((_account(p, admins, extras) for p in _humans() if p.pw_name not in locked), key=lambda a: a.uid)
+        admins, extras, locked, marks = _admins(), _load(), _locked(), _pw_marks()
+        out = sorted((_account(p, admins, extras, marks.get(p.pw_name, "")) for p in _humans() if p.pw_name not in locked), key=lambda a: a.uid)
     _cache = (sig, now, out)
     return list(out)
 
