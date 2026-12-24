@@ -314,6 +314,99 @@ def audit(config: dict, stack_dir: str, others: tuple[str, ...] = ()) -> list[di
     return out
 
 
+REMOTE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|[^/]*@|github\.com/)")      # https://…, oci://…, git@…
+
+
+def _yaml(text: str) -> list:
+    """The documents of a YAML text as nodes: every key as written, also doubled ones and those behind anchors."""
+    try:
+        import yaml                    # python3-yaml; only the stacks need it
+    except ImportError:
+        raise StackError("Zum Prüfen der Compose-Datei fehlt das Paket python3-yaml.") from None
+    try:
+        return [n for n in yaml.compose_all(text, Loader=yaml.SafeLoader) if n is not None]
+    except (yaml.YAMLError, ValueError, RecursionError):
+        raise StackError("Die Compose-Datei lässt sich nicht prüfen: Das ist kein lesbares YAML.") from None
+
+
+def _pairs(node, seen: frozenset = frozenset()) -> list[tuple[str, object]]:
+    """A mapping's keys and values, with what it merges in (<<)."""
+    out = []
+    if id(node) in seen:
+        return out
+    if node.id == "sequence":
+        for x in node.value:
+            out += _pairs(x, seen | {id(node)})
+    elif node.id == "mapping":
+        for k, v in node.value:
+            if k.id == "scalar" and k.value == "<<":
+                out += _pairs(v, seen | {id(node)})
+            elif k.id == "scalar":
+                out.append((k.value, v))
+    return out
+
+
+def _scalars(node) -> list[str]:
+    if node.id == "scalar":
+        return [node.value]
+    return [x.value for x in node.value if x.id == "scalar"] if node.id == "sequence" else []
+
+
+def file_reads(compose: str, stack_dir: str) -> list[dict]:
+    """The files Compose itself reads, as root, while it reads this one: env_file, label_file, extends, include.
+    `compose config` has them resolved already and says nothing about them, so this looks at the text, before
+    Compose does. Outside the stack's folder each is a danger: what is in it ends up in a container."""
+    out: dict[str, dict] = {}
+    own = os.path.realpath(stack_dir)
+
+    def look(what: str, path: str, base: str) -> str | None:
+        """The file's real path if it is one of the stack's, else a finding."""
+        real = os.path.realpath(os.path.join(base, path))
+        if not path or (_within(real, own) and "$" not in path and not path.startswith("~") and not REMOTE.match(path)):
+            return real if path else None
+        text = f"liest {path[:200]} beim Einlesen ({what}): " + ("der Pfad steht erst beim Start fest" if "$" in path else "das liegt außerhalb des Stacks")
+        out[f"{what}:{path}"] = {"level": "danger", "service": "–", "text": text, "key": f"–:{what}:{path}"}
+        return None
+
+    def follow(real: str | None, base: str | None, depth: int) -> None:
+        if real and os.path.isfile(real):
+            if depth >= 10 or os.path.getsize(real) > MAX_COMPOSE:
+                raise StackError("Die Compose-Datei lässt sich nicht prüfen: Sie bindet zu viel ein.")
+            walk(Path(real).read_text(encoding="utf-8", errors="replace"), base or os.path.dirname(real), depth + 1)
+
+    def walk(text: str, base: str, depth: int) -> None:
+        todo, seen = _yaml(text), set()
+        while todo:
+            node = todo.pop()
+            if id(node) in seen or node.id == "scalar":
+                continue
+            seen.add(id(node))
+            if node.id == "sequence":
+                todo += node.value
+                continue
+            for k, v in node.value:
+                todo += [k, v]
+                key = k.value if k.id == "scalar" else ""
+                parts = v.value if v.id == "sequence" else [v]
+                if key in ("env_file", "label_file"):
+                    for p in _scalars(v) + [s for x in parts if x.id == "mapping" for n, y in _pairs(x) if n == "path" for s in _scalars(y)]:
+                        look(key, p, base)
+                elif key == "extends" and v.id == "mapping":
+                    for p in [s for n, y in _pairs(v) if n == "file" for s in _scalars(y)]:
+                        follow(look(key, p, base), None, depth)
+                elif key == "include":
+                    for p in _scalars(v):
+                        follow(look(key, p, base), None, depth)
+                    for x in (x for x in parts if x.id == "mapping"):
+                        got = _pairs(x)
+                        dirs = [look(key, s, base) for n, y in got if n == "project_directory" for s in _scalars(y)]
+                        for p in [s for n, y in got if n == "path" for s in _scalars(y)]:
+                            follow(look(key, p, base), dirs[-1] if dirs else None, depth)
+
+    walk(compose, stack_dir, 0)
+    return [out[k] for k in sorted(out)]
+
+
 def risky(findings: list[dict]) -> list[dict]:
     return [f for f in findings if f["level"] == "danger"]
 
@@ -356,11 +449,15 @@ def config(name: str, stack_dir: str, compose: str, env: str) -> dict:
         raise StackError("Compose gibt nichts Lesbares zurück.") from None
 
 
-def check(name: str, compose: str, env: str = "", stack_dir: str | None = None) -> dict:
-    """For the editor: would it be taken, and what does it do."""
+def check(name: str, compose: str, env: str = "", stack_dir: str | None = None, *, from_lucent: bool = False) -> dict:
+    """For the editor: would it be taken, and what does it do. From Lucent, Compose does not even read a file
+    that names others outside the stack: its error messages quote them."""
     d = stack_dir or str(ROOT / _name(name))
+    reads = file_reads(compose, d)               # before Compose opens any of them
+    if reads and from_lucent:
+        raise StackRisk(reads)
     cfg = config(name, d, compose, env)
-    f = audit(cfg, d, tuple(str(s["dir"]) for n, s in load()["stacks"].items() if n != name and s.get("dir")))
+    f = reads + audit(cfg, d, tuple(str(s["dir"]) for n, s in load()["stacks"].items() if n != name and s.get("dir")))
     return {"ok": True, "findings": f, "fingerprint": fingerprint(f), "services": sorted((cfg.get("services") or {}).keys())}
 
 
@@ -390,7 +487,7 @@ def save(name: str, compose: str, env: str = "", *, by: str = "", accept: str | 
     d = Path(s["dir"])
     if new and d.exists() and any(d.iterdir()):
         raise StackError(f"Den Ordner {d} gibt es schon, mit Dateien darin. Übernehmen statt neu anlegen.")
-    found = check(name, compose, env, str(d))
+    found = check(name, compose, env, str(d), from_lucent=from_lucent)
     bad = risky(found["findings"])
     if bad:
         if from_lucent:

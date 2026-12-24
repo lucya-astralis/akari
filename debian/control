@@ -13,6 +13,7 @@ Package: akari
 Architecture: all
 Depends: ${misc:Depends},
          python3 (>= 3.13),
+         python3-yaml,
          systemd,
          passwd,
          procps,

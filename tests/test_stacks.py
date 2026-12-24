@@ -123,6 +123,87 @@ def test_the_check_knows_where_the_other_stacks_are(tmp_path, monkeypatch):
     assert keys(stacks.check("x", "services: {}", "", "/opt/x")["findings"]) == {"app:bind:/opt/cloud"}
 
 
+# ---------- files Compose reads while it reads the file (AUDIT M3) ----------
+
+@pytest.mark.parametrize("compose, key", [
+    ("services: {a: {env_file: /etc/shadow}}", "env_file:/etc/shadow"),
+    ("services: {a: {env_file: [.env, ../lucent/.env]}}", "env_file:../lucent/.env"),
+    ("services: {a: {env_file: [{path: /etc/shadow, format: raw, required: false}]}}", "env_file:/etc/shadow"),
+    ("services: {a: {env_file: '${F}'}}", "env_file:${F}"),
+    ("services: {a: {env_file: ~/x}}", "env_file:~/x"),
+    ("services: {a: {label_file: [/etc/shadow]}}", "label_file:/etc/shadow"),
+    ("services: {a: {extends: {file: ../lucent/compose.yaml, service: a}}}", "extends:../lucent/compose.yaml"),
+    ("include: [../lucent/compose.yaml]", "include:../lucent/compose.yaml"),
+    ("include: [{path: [a.yaml, /opt/b.yaml]}]", "include:/opt/b.yaml"),
+    ("include: [{path: a.yaml, project_directory: /etc}]", "include:/etc"),
+    ("include: [{path: a.yaml, env_file: /etc/shadow}]", "env_file:/etc/shadow"),
+    ("include: ['https://example.org/x.git']", "include:https://example.org/x.git"),
+    ("include: ['oci://example.org/x']", "include:oci://example.org/x"),
+    ("include: ['git@example.org:x.git']", "include:git@example.org:x.git"),
+    # written so that a search for the word misses it
+    ('services: {a: {"env\\x5ffile": /etc/shadow}}', "env_file:/etc/shadow"),
+    ("x-a: &a {env_file: /etc/shadow}\nservices: {a: {<<: *a}}", "env_file:/etc/shadow"),
+    ("x-p: &p {path: /etc/shadow}\nservices: {a: {env_file: [{<<: *p}]}}", "env_file:/etc/shadow"),
+    ("x-p: &p {file: /etc/x.yaml}\nservices: {a: {extends: {<<: [*p], service: b}}}", "extends:/etc/x.yaml"),
+    ("services: {a: {env_file: /etc/shadow, env_file: .env}}", "env_file:/etc/shadow"),
+    ("services: {}\n---\nservices: {a: {env_file: /etc/shadow}}", "env_file:/etc/shadow"),
+    ("services: {a: {env_file: !override [/etc/shadow]}}", "env_file:/etc/shadow"),
+])
+def test_files_outside_the_stack_that_compose_would_read_are_a_danger(tmp_path, compose, key):
+    assert keys(stacks.file_reads(compose, str(tmp_path / "x")), "danger") == {f"–:{key}"}
+
+
+def test_files_of_the_stack_are_fine(tmp_path):
+    assert stacks.file_reads("""
+include: [parts/db.yaml, {path: ./web.yaml, project_directory: ./web}]
+services:
+  a: {env_file: [.env, ./conf/a.env, {path: b.env}], label_file: labels, extends: {file: base.yaml, service: a}}
+  b: {extends: a, environment: {PATHS: /etc/shadow}}
+  c: {extends: {service: a}}
+""", str(tmp_path)) == []
+
+
+def test_a_file_of_the_stack_does_not_lead_out_of_it(tmp_path):
+    d = tmp_path / "x"
+    (d / "parts").mkdir(parents=True)
+    (d / "parts" / "db.yaml").write_text("services: {a: {env_file: [../.env, ../../lucent/.env]}}")
+    (d / "link").symlink_to("/etc/hostname")
+    assert keys(stacks.file_reads("include: [parts/db.yaml]", str(d))) == {"–:env_file:../../lucent/.env"}
+    assert keys(stacks.file_reads("services: {b: {extends: {file: parts/db.yaml, service: a}}}", str(d))) == {"–:env_file:../../lucent/.env"}
+    assert keys(stacks.file_reads("services: {a: {env_file: link}}", str(d))) == {"–:env_file:link"}
+
+
+@pytest.mark.parametrize("compose", ["services: {a: [", "a: &a [*a]\nservices: {a: {env_file: .env}}"])
+def test_what_cannot_be_read_is_refused_and_loops_end(tmp_path, compose):
+    if "[*a]" in compose:
+        assert stacks.file_reads(compose, str(tmp_path)) == []
+        return
+    with pytest.raises(stacks.StackError, match="nicht prüfen"):
+        stacks.file_reads(compose, str(tmp_path))
+
+
+def test_a_file_that_includes_itself_is_refused(tmp_path):
+    (tmp_path / "a.yaml").write_text("include: [a.yaml]")
+    with pytest.raises(stacks.StackError, match="zu viel"):
+        stacks.file_reads("include: [a.yaml]", str(tmp_path))
+
+
+def test_from_lucent_compose_does_not_even_read_such_a_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(stacks, "ROOT", tmp_path / "stacks")
+    monkeypatch.setattr(stacks, "STORE", tmp_path / "stacks.json")
+    asked = []
+    monkeypatch.setattr(stacks, "config", lambda *a: asked.append(a) or cfg())
+    bad = "services: {a: {image: x, env_file: /etc/shadow}}"
+    with pytest.raises(stacks.StackRisk) as e:
+        stacks.save("web", bad, new=True, from_lucent=True)
+    assert not e.value.fingerprint and not asked and not (stacks.ROOT / "web").exists()
+    with pytest.raises(stacks.StackRisk) as e:                       # here an admin may allow it
+        stacks.save("web", bad, new=True)
+    stacks.save("web", bad, new=True, accept=e.value.fingerprint)
+    stacks.save("ok", "services: {a: {image: x, env_file: .env}}", new=True, from_lucent=True)
+    assert len(asked) == 3
+
+
 def test_open_ports_latest_and_no_restart_are_hints():
     found = stacks.audit({"services": {"app": {"image": "nginx", "ports": [{"published": "8080", "target": 80}]}}}, "/srv/stacks/x")
     assert keys(found, "warn") == {"app:port:8080", "app:latest", "app:restart"} and not stacks.risky(found)
@@ -147,7 +228,7 @@ def place(tmp_path, monkeypatch):
     monkeypatch.setattr(stacks, "STORE", tmp_path / "stacks.json")
     found = {"findings": []}
 
-    def check(name, compose, env="", stack_dir=None):
+    def check(name, compose, env="", stack_dir=None, **_):
         f = found["findings"]
         return {"ok": True, "findings": f, "fingerprint": stacks.fingerprint(f), "services": ["app"]}
     monkeypatch.setattr(stacks, "check", check)
