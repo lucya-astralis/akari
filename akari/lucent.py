@@ -154,9 +154,6 @@ def _who(p: dict, by) -> accounts.Account | None:
     """The Akari account of the Lucent person a write comes from, if linked."""
     if isinstance(by, dict) and by.get("sub"):
         return accounts.by_lucent(f"{p['issuer']}#{by['sub']}")
-    if isinstance(by, str) and by.startswith("lucent:"):      # manifest actions name only the e-mail
-        mail = by[7:].strip().lower()
-        return next((a for a in accounts.all() if a.lucent_email and a.lucent_email.lower() == mail), None)
     return None
 
 
@@ -262,11 +259,15 @@ async def status(request: Request) -> dict:
 
 class ActionIn(BaseModel):
     by: str | dict | None = None
+    person: dict | None = None       # {sub, email, name}; `by` names only the e-mail, which can change hands
 
 
 @router.post("/lucent/v1/actions/{aid}")
 async def action(aid: str, body: ActionIn, request: Request) -> dict:
-    _require(request)
+    p = _require(request)
+    if not (body.person or {}).get("sub"):
+        raise HTTPException(403, "Dieses Lucent sagt noch nicht, wer die Aktion startet. Bitte Lucent aktualisieren.")
+    _need_admin(p, body.person)
     if aid == "logout-all":
         n = 0
         for a in accounts.all():
