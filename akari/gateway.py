@@ -147,10 +147,12 @@ def _os() -> str:
 def login_state(request: Request) -> dict:
     s = auth.current(request)
     acct = s and accounts.get(s.name)
+    listed = accounts.listed()
     return {
         "setup": accounts.needs_setup(), "os": _os(), "hostname": config.HOSTNAME, "lucent": bool(lucent.pairing()),
         "signed_in": acct.public() if acct else None, "desktop": s.desktop if s else None,
-        "accounts": [{**a.public(), "active": agents.running(a.uid)} for a in accounts.all()],
+        "list": listed,
+        "accounts": [{**a.public(), "active": agents.running(a.uid)} for a in accounts.all()] if listed else [],
     }
 
 
@@ -322,7 +324,10 @@ async def drop_avatar(request: Request) -> dict:
 
 
 @app.get("/api/avatars/{name}")
-def get_avatar(name: str) -> Response:
+def get_avatar(name: str, request: Request) -> Response:
+    # the login screen shows the pictures; where it does not, they would still tell who is here
+    if not accounts.listed() and not auth.current(request):
+        raise HTTPException(401, "Nicht angemeldet.")
     p = avatars.path(name)
     if not accounts.NAME_RE.match(name) or not p.is_file():
         raise HTTPException(404, "Kein Bild.")
@@ -511,7 +516,20 @@ async def delete_drive(name: str, request: Request) -> dict:
 @app.get("/api/accounts")
 def list_accounts(request: Request) -> dict:
     _admin(request)
-    return {"accounts": [{**a.public(), "uid": a.uid, "active": agents.running(a.uid), "created": a.created} for a in accounts.all()]}
+    return {"accounts": [{**a.public(), "uid": a.uid, "active": agents.running(a.uid), "created": a.created} for a in accounts.all()],
+            "listed": accounts.listed()}
+
+
+class ListedIn(BaseModel):
+    on: bool
+
+
+@app.put("/api/accounts/listed")
+async def set_listed(body: ListedIn, request: Request) -> dict:
+    """Whether the login screen shows the accounts, or asks for the user name too."""
+    _admin(request)
+    await asyncio.to_thread(accounts.set_listed, body.on)
+    return {"listed": body.on}
 
 
 class NewIn(BaseModel):

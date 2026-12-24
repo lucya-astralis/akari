@@ -66,6 +66,16 @@
     $('#password').focus();
   };
 
+  // the accounts are not shown here: the user name is typed too
+  const ask = () => {
+    $('#login-avatar').hidden = true;
+    $('#login-name').textContent = 'Anmelden'; $('#login-user').textContent = '';
+    $('#username').hidden = false; $('#username').required = true;
+    $('#back').hidden = true;
+    show('#login');
+    $('#username').focus();
+  };
+
   /* which desktop: after the password, or from "Desktop wechseln" */
   const enter = () => { document.body.classList.add('is-leaving'); setTimeout(() => location.replace('/'), 380); };
   const ago = t => {
@@ -132,7 +142,8 @@
         <span class="who__txt"><b>${esc(a.fullname)}</b>${a.active ? '<small><span class="f-status">angemeldet</span></small>' : ''}</span>
       </button>`).join('');
     accounts.forEach((a, i) => face($('#who').children[i]?.querySelector('.f-avatar'), a));
-    if (accounts.length === 1) pick(accounts[0]); else show('#pick');
+    if (st.list === false) ask();
+    else if (accounts.length === 1) pick(accounts[0]); else show('#pick');
   };
 
   $('#who').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(accounts[+b.dataset.i]); });

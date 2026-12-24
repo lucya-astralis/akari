@@ -211,6 +211,7 @@
         if (!Akari.me?.admin) return;
         let r; try { r = await Akari.api('/api/accounts'); } catch { return; }
         known = r.accounts;
+        $('[data-listed]', el).checked = r.listed;
         list.innerHTML = known.map(a => `
           <div class="acct-row" data-acct="${esc(a.name)}">
             <span class="f-avatar" data-face="${esc(a.name)}">${esc(a.initial)}</span>
@@ -223,6 +224,10 @@
           </div>`).join('');
         known.forEach(a => Akari.avatar(list.querySelector(`[data-face="${a.name}"]`), a));
       };
+      $('[data-listed]', el).addEventListener('change', async e => {
+        try { await Akari.api('/api/accounts/listed', { method: 'PUT', json: { on: e.target.checked } }); } catch {}
+        loadAccounts();
+      });
       list.addEventListener('click', async e => {
         const b = e.target.closest('[data-acct-act]'); if (!b) return;
         const a = known.find(x => x.name === b.closest('[data-acct]').dataset.acct);

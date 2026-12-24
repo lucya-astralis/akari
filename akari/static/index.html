@@ -655,6 +655,10 @@
         <header class="page__head"><button class="f-btn f-btn--ghost f-btn--icon page__back" data-back aria-label="Zurück"><svg><use href="#i-back"/></svg></button><h2 class="f-h2">Konten</h2></header>
         <p class="f-dim page__lede">Jedes Konto ist ein eigener Linux-Benutzer mit eigenem Home. Was ein Konto startet, läuft unter seiner Kennung; die anderen kommen nicht an seine Dateien.</p>
         <div class="grp" data-accounts></div>
+        <div class="grp">
+          <label class="f-check"><input type="checkbox" data-listed checked>Konten am Anmeldebildschirm zeigen</label>
+          <small class="f-dim">Aus: Dort fragt Akari auch nach dem Benutzernamen, und niemand sieht vorher, wer hier ein Konto hat.</small>
+        </div>
         <span class="f-label grp__label">Neues Konto</span>
         <form class="grp grp--form" data-form="new" autocomplete="off">
           <label class="f-field"><span>Name</span><input class="f-input" name="fullname" maxlength="64" autocomplete="off"></label>

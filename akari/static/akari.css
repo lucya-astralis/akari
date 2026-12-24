@@ -693,6 +693,8 @@ button{ font:inherit; color:inherit }
 .greeter__name b{ font-size:var(--fs-400); font-weight:600 }
 .greeter__name small{ font-size:var(--fs-200) }
 .greeter__pw{ width:min(232px, 100%); text-align:center; margin-top:var(--s-1) }
+.greeter__user{ width:min(232px, 100%); height:38px; padding:0 var(--s-4); border-radius:var(--r-pill); font-size:15px; text-align:left; margin-top:var(--s-1) }
+.greeter__user[hidden]{ display:none }
 .greeter__pwrow{ position:relative; display:flex }
 .greeter__pwrow .f-input{ height:38px; padding:0 calc(var(--tap) + var(--s-1)) 0 var(--s-4); border-radius:var(--r-pill); font-size:15px; text-align:left;
   background:color-mix(in oklab, var(--surface-2) 70%, transparent); -webkit-backdrop-filter:blur(16px) saturate(1.4); backdrop-filter:blur(16px) saturate(1.4);

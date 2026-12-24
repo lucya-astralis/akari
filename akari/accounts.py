@@ -33,6 +33,7 @@ from pathlib import Path
 from . import config
 
 FILE = config.SYSTEM / "accounts.json"
+LOGIN = config.SYSTEM / "login.json"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}\Z")     # \Z, not $: "ada\n" is no name
 ADMIN_GROUP = "sudo"
 PAM_SERVICE = "akari"
@@ -111,6 +112,23 @@ def _set_extra(name: str, **values) -> None:
         extras = _load()
         extras.setdefault(name, {}).update(values)
         _save(extras)
+
+
+# ---------- the login screen ----------
+
+def listed() -> bool:
+    """Whether the login screen shows who has an account here, before anyone has signed in."""
+    try:
+        return json.loads(LOGIN.read_text(encoding="utf-8")).get("list", True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def set_listed(on: bool) -> None:
+    LOGIN.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LOGIN.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"list": bool(on)}), encoding="utf-8")
+    os.replace(tmp, LOGIN)
 
 
 # ---------- reading the system ----------

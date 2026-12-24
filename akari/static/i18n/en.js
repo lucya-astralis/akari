@@ -238,6 +238,8 @@ window.AKARI_EN = {
     'Gilt für die Anmeldung an Akari OS.': 'For signing in to Akari OS.', 'Ändern': 'Change',
     'Jedes Konto ist ein eigener Linux-Benutzer mit eigenem Home. Was ein Konto startet, läuft unter seiner Kennung; die anderen kommen nicht an seine Dateien.':
       'Every account is a Linux user of its own with its own home. What an account starts runs under its id; the others cannot reach its files.',
+    'Konten am Anmeldebildschirm zeigen': 'Show accounts on the sign-in screen',
+    'Aus: Dort fragt Akari auch nach dem Benutzernamen, und niemand sieht vorher, wer hier ein Konto hat.': 'Off: Akari asks for the user name there too, and nobody sees beforehand who has an account here.',
     'Neues Konto': 'New account', 'Benutzername': 'User name', 'Kleinbuchstaben, Ziffern, - und _.': 'Lower-case letters, digits, - and _.',
     'Darf Konten verwalten': 'May manage accounts', 'Anlegen': 'Create', 'Verwaltet': 'Admin', 'Angemeldet': 'Signed in', 'Du': 'You',
     'Nicht mehr verwalten': 'Remove admin', 'Verwalten lassen': 'Make admin', 'Umbenennen': 'Rename', 'Dieser Desktop': 'This desktop',

@@ -97,3 +97,44 @@ def test_the_accepted_formats_still_work(tmp_path, monkeypatch, fmt):
     f.write_bytes(_picture(fmt))
     monkeypatch.setattr(files, "target", lambda _p: f)
     assert files._thumb("bild.png", 32).status_code == 200
+
+
+# ---------- who has an account here ----------
+
+def test_the_login_screen_can_keep_the_accounts_to_itself(monkeypatch, tmp_path):
+    kim = accounts.Account(name="kim", fullname="Kim", uid=1000, admin=False, created=0, home="/home/kim")
+    monkeypatch.setattr(accounts, "LOGIN", tmp_path / "system" / "login.json")
+    monkeypatch.setattr(accounts, "all", lambda: [kim])
+    monkeypatch.setattr(accounts, "get", lambda n: kim if n == "kim" else None)
+    monkeypatch.setattr(accounts, "needs_setup", lambda: False)
+    monkeypatch.setattr(agents, "running", lambda _u: False)
+    picture = tmp_path / "kim.png"
+    picture.write_bytes(_picture("PNG"))
+    monkeypatch.setattr(avatars, "path", lambda _n: picture)
+    c = TestClient(gateway.app)
+    st = c.get("/api/login/state").json()
+    assert st["list"] is True and [a["name"] for a in st["accounts"]] == ["kim"]
+    assert c.get("/api/avatars/kim").status_code == 200
+    accounts.set_listed(False)
+    r = c.get("/api/login/state")
+    assert r.json()["list"] is False and r.json()["accounts"] == [] and "kim" not in r.text.lower()
+    assert c.get("/api/avatars/kim").status_code == c.get("/api/avatars/nobody").status_code == 401
+    accounts.set_listed(True)
+    assert c.get("/api/login/state").json()["accounts"]
+
+
+def test_only_who_manages_decides_whether_the_accounts_are_shown(monkeypatch, tmp_path):
+    monkeypatch.setattr(accounts, "LOGIN", tmp_path / "login.json")
+
+    class S:
+        name, desktop = "kim", None
+
+    class Acct:
+        name, admin = "kim", False
+    monkeypatch.setattr(auth, "current", lambda _r: S())
+    monkeypatch.setattr(auth, "same_origin", lambda _r: True)
+    monkeypatch.setattr(accounts, "get", lambda _n: Acct())
+    c = TestClient(gateway.app)
+    assert c.put("/api/accounts/listed", json={"on": False}).status_code == 403 and accounts.listed()
+    Acct.admin = True
+    assert c.put("/api/accounts/listed", json={"on": False}).json() == {"listed": False} and not accounts.listed()
