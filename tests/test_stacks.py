@@ -77,6 +77,52 @@ def test_folders_of_its_own_and_data_folders_are_fine_others_are_worth_a_word():
     assert keys(found) == {"app:bind:/var/www/site"} and found[0]["level"] == "warn"
 
 
+# ---------- the folders of other stacks (AUDIT M2) ----------
+
+def bind(src):
+    return cfg(volumes=[{"type": "bind", "source": src, "target": "/x"}])
+
+
+@pytest.mark.parametrize("src", ["/srv/stacks", "/srv/stacks/lucent", "/srv/stacks/lucent/.env", "/srv/stacks/x/../lucent",
+                                 "/srv/stacks/xy", "/opt/cloud", "/opt/cloud/data", "/opt"])
+def test_the_folders_of_other_stacks_are_a_danger(src):
+    assert f"app:bind:{src}" in keys(stacks.audit(bind(src), "/srv/stacks/x", ("/opt/cloud",)), "danger")
+
+
+def test_other_stacks_are_a_danger_as_a_volume_a_secret_or_a_build_too():
+    top = {"volumes": {"v": {"driver_opts": {"type": "none", "o": "bind", "device": "/srv/stacks/lucent"}}},
+           "secrets": {"s": {"file": "/srv/stacks/lucent/.env"}}}
+    found = keys(stacks.audit({**cfg(build={"context": "/srv/stacks/lucent"}), **top}, "/srv/stacks/x"), "danger")
+    assert found == {"–:volume:v:/srv/stacks/lucent", "–:secrets:s:/srv/stacks/lucent/.env", "app:build:/srv/stacks/lucent"}
+
+
+def test_a_link_in_its_own_folder_does_not_lead_to_another_stack(tmp_path, monkeypatch):
+    monkeypatch.setattr(stacks, "ROOT", tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "lucent").mkdir()
+    (tmp_path / "x" / "data").symlink_to(tmp_path / "lucent")
+    monkeypatch.setattr(stacks, "_bad_path", lambda p: False)
+    src = str(tmp_path / "x" / "data")
+    assert f"app:bind:{src}" in keys(stacks.audit(bind(src), str(tmp_path / "x")), "danger")
+
+
+def test_a_stack_keeps_its_own_folder_wherever_it_lies():
+    for own in ("/srv/stacks/x", "/opt/cloud"):
+        assert not keys(stacks.audit(bind(own + "/data"), own, ("/opt/other", "/srv/stacks/lucent")))
+        assert not keys(stacks.audit(bind(own), own, ("/opt/other",)))
+
+
+def test_opt_is_worth_a_word():
+    assert keys(stacks.audit(bind("/opt/tools"), "/srv/stacks/x"), "warn") == {"app:bind:/opt/tools"}
+
+
+def test_the_check_knows_where_the_other_stacks_are(tmp_path, monkeypatch):
+    monkeypatch.setattr(stacks, "STORE", tmp_path / "stacks.json")
+    stacks._change(lambda d: d["stacks"].update(cloud={"dir": "/opt/cloud"}, x={"dir": "/opt/x"}))
+    monkeypatch.setattr(stacks, "config", lambda *a: cfg(volumes=[{"type": "bind", "source": s, "target": "/t"} for s in ("/opt/cloud", "/opt/x/data")]))
+    assert keys(stacks.check("x", "services: {}", "", "/opt/x")["findings"]) == {"app:bind:/opt/cloud"}
+
+
 def test_open_ports_latest_and_no_restart_are_hints():
     found = stacks.audit({"services": {"app": {"image": "nginx", "ports": [{"published": "8080", "target": 80}]}}}, "/srv/stacks/x")
     assert keys(found, "warn") == {"app:port:8080", "app:latest", "app:restart"} and not stacks.risky(found)

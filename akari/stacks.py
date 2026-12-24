@@ -70,7 +70,7 @@ SYSTEM_DIRS = ("/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/usr", "/bin"
 SOCKETS = ("/var/run/docker.sock", "/run/docker.sock", "/run/containerd/containerd.sock")
 CAPS_DANGER = {"ALL", "SYS_ADMIN", "NET_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_RAWIO", "DAC_READ_SEARCH", "SYS_BOOT",
                "SYS_TIME", "MAC_ADMIN", "MAC_OVERRIDE", "BPF", "PERFMON", "SYSLOG"}
-OK_BIND_ROOTS = ("/srv", "/mnt", "/media", "/opt")
+OK_BIND_ROOTS = ("/srv", "/mnt", "/media")
 
 
 class StackError(ValueError):
@@ -198,6 +198,27 @@ def _bad_path(p: str) -> bool:
     return False
 
 
+def _within(p: str, d: str) -> bool:
+    return p == d or p.startswith(d.rstrip("/") + "/")
+
+
+def _spellings(p: str) -> set[str]:
+    return {os.path.normpath(p), os.path.realpath(p)}
+
+
+def _foreign_stack(p: str, stack_dir: str, others: tuple[str, ...] = ()) -> bool:
+    """A host path in (or holding) the folder of another stack: its .env has its secrets, and who writes its
+    Compose file decides what root starts next. A stack's own folder is its own, wherever it lies."""
+    own = _spellings(stack_dir)
+    for q in _spellings(p):
+        for d in {x for o in (str(ROOT), *others) for x in _spellings(o)}:
+            if _within(d, q) and d not in own:
+                return True
+            if _within(q, d) and not any(_within(q, o) and _within(o, d) for o in own):
+                return True
+    return False
+
+
 def _host_paths(config: dict) -> list[tuple[str, str, str]]:
     """Host paths a Compose file reaches other than a service's bind mounts, as (service or "", what, path):
     named volumes that are binds in disguise (driver_opts o=bind, device=/etc), secrets and configs read
@@ -223,8 +244,9 @@ def _host_paths(config: dict) -> list[tuple[str, str, str]]:
     return out
 
 
-def audit(config: dict, stack_dir: str) -> list[dict]:
+def audit(config: dict, stack_dir: str, others: tuple[str, ...] = ()) -> list[dict]:
     """What a Compose file (as `compose config --format json` gives it) does that matters.
+    others: the folders of the other stacks, which may lie anywhere (adopted ones).
     danger: root on the machine, never without an admin's yes. warn: worth knowing."""
     out = []
 
@@ -264,7 +286,9 @@ def audit(config: dict, stack_dir: str) -> list[dict]:
             src = str(v.get("source") or "")
             if _bad_path(src):
                 add("danger", svc, f"bekommt den Ordner {src} des Rechners" + (" (das ist Docker selbst: root)" if src in SOCKETS else ""), f"bind:{src}")
-            elif not (src == stack_dir or src.startswith(stack_dir.rstrip("/") + "/") or any(src == r or src.startswith(r + "/") for r in OK_BIND_ROOTS)):
+            elif _foreign_stack(src, stack_dir, others):
+                add("danger", svc, f"bekommt den Ordner {src}: dort liegen andere Stacks mit ihren Geheimnissen", f"bind:{src}")
+            elif not (_within(src, stack_dir) or any(_within(src, r) for r in OK_BIND_ROOTS)):
                 add("warn", svc, f"bekommt den Ordner {src} (außerhalb des Stacks)", f"bind:{src}")
         for p in c.get("ports") or []:
             if not isinstance(p, dict) or not p.get("published"):
@@ -283,7 +307,9 @@ def audit(config: dict, stack_dir: str) -> list[dict]:
     for svc, what, src in _host_paths(config):
         if _bad_path(src):
             add("danger", svc or "–", f"bekommt den Ordner {src} des Rechners ({what})", f"{what}:{src}")
-        elif not (src == stack_dir or src.startswith(stack_dir.rstrip("/") + "/") or any(src == r or src.startswith(r + "/") for r in OK_BIND_ROOTS)):
+        elif _foreign_stack(src, stack_dir, others):
+            add("danger", svc or "–", f"bekommt den Ordner {src} ({what}): dort liegen andere Stacks mit ihren Geheimnissen", f"{what}:{src}")
+        elif not (_within(src, stack_dir) or any(_within(src, r) for r in OK_BIND_ROOTS)):
             add("warn", svc or "–", f"bekommt den Ordner {src} ({what}, außerhalb des Stacks)", f"{what}:{src}")
     return out
 
@@ -334,7 +360,7 @@ def check(name: str, compose: str, env: str = "", stack_dir: str | None = None) 
     """For the editor: would it be taken, and what does it do."""
     d = stack_dir or str(ROOT / _name(name))
     cfg = config(name, d, compose, env)
-    f = audit(cfg, d)
+    f = audit(cfg, d, tuple(str(s["dir"]) for n, s in load()["stacks"].items() if n != name and s.get("dir")))
     return {"ok": True, "findings": f, "fingerprint": fingerprint(f), "services": sorted((cfg.get("services") or {}).keys())}
 
 
