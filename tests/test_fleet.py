@@ -18,7 +18,8 @@ def leader(tmp_path, monkeypatch):
 
 def test_both_sides_show_the_same_code_only_with_the_same_keys():
     c = fleet.code(LEADER, HOST)
-    assert len(c) == 7 and c[3] == " " and c == fleet.code(LEADER, HOST)
+    assert [len(g) for g in c.split(" ")] == [4, 4, 4, 4] and c == fleet.code(LEADER, HOST)
+    assert fleet.same_code(c, c.lower().replace(" ", "")) and not fleet.same_code("", "") and not fleet.same_code(None, None)
     assert c != fleet.code(LEADER, HOST.replace("Jm1", "Jm2"))
 
 
@@ -96,3 +97,51 @@ def test_requests_sent_at_once_are_all_kept(leader):
     with ThreadPoolExecutor(8) as ex:
         list(ex.map(lambda i: fleet.ask_to_join(f"m{i}", "x", 22, _host(i), f"10.0.0.{i}"), range(8)))
     assert len(fleet.requests()) == 8
+
+
+# ---------- the new machine's side: nobody gets in before the codes are compared ----------
+
+@pytest.fixture()
+def join(monkeypatch):
+    import io
+    import json
+    import types
+    import urllib.request
+
+    from akari import cli
+    allowed, asked = [], []
+    monkeypatch.setattr(fleet, "allow", allowed.append)
+    monkeypatch.setattr(fleet, "host_key", lambda: HOST)
+    monkeypatch.setattr(cli.motd, "address", lambda: "192.168.1.31")
+
+    def run(answers, key=LEADER, code=None, yes=False):
+        left = list(answers)
+
+        def answer(q, y):
+            asked.append((q, list(allowed)))
+            return y or left.pop(0)
+        monkeypatch.setattr(cli, "ask", answer)
+
+        def reply(req, **_):
+            body = {"key": key, "name": "atlas"} if req.get_method() == "GET" else {"code": fleet.code(key, HOST) if code is None else code}
+            return io.BytesIO(json.dumps(body).encode())
+        monkeypatch.setattr(urllib.request, "urlopen", reply)
+        return cli._join(fleet, types.SimpleNamespace(target="atlas", yes=yes, address=None, port=22)), allowed, asked
+    return run
+
+
+def test_the_leaders_key_gets_in_only_after_the_codes_were_compared(join):
+    rc, allowed, asked = join([True, True])
+    assert rc == 0 and allowed == [LEADER]
+    assert len(asked) == 2 and all(before == [] for _, before in asked) and "Code" in asked[1][0]
+
+
+@pytest.mark.parametrize("answers, code", [([True, False], None), ([False], None), ([True, True], "0000 0000 0000 0000"), ([True, True], "")])
+def test_otherwise_nothing_changes(join, answers, code):
+    rc, allowed, _ = join(answers, code=code)
+    assert rc == 1 and allowed == []
+
+
+def test_something_else_than_a_key_is_refused(join):
+    rc, allowed, asked = join([True, True], key="ssh-ed25519")
+    assert rc == 1 and allowed == [] and asked == []

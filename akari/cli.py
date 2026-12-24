@@ -734,7 +734,8 @@ def fleetcmd(args) -> int:
 
 
 def _join(fleet, args) -> int:
-    """This machine joins LEADER's fleet: it lets the leader's key in, then asks, and both show the code."""
+    """This machine joins LEADER's fleet: it asks, both show the code, and only when a person has
+    compared them does it let the leader's key in."""
     import json
     import ssl
     import urllib.request
@@ -754,18 +755,29 @@ def _join(fleet, args) -> int:
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise fleet.FleetError(L(f"{base} antwortet nicht: {e}", f"{base} does not answer: {e}")) from None
     lead = call("/api/fleet/key")
+    lead = {"key": str(lead.get("key") or "").strip(), "name": "".join(c for c in str(lead.get("name") or "?") if c.isprintable())[:63]}
+    if not fleet.LEADER_KEY.fullmatch(lead["key"]):
+        return fail("Der Schlüssel des Leiters ist kein ed25519-Schlüssel.")
     mine = fleet.host_key()
     print(L(f"Leiter: {lead['name']}", f"Leader: {lead['name']}"))
     if not ask(L(f"{lead['name']} darf dann akari auf diesem Rechner ausführen. Beitreten?", f"{lead['name']} may then run akari on this machine. Join?"), args.yes):
         print(L("Nichts geändert.", "Nothing changed."))
         return 1
-    fleet.allow(lead["key"])
     addr = args.address or motd.address() or os.uname().nodename
     r = call("/api/fleet/join", {"name": os.uname().nodename, "host": addr, "port": args.port, "host_key": mine})
     here = fleet.code(lead["key"], mine)
-    print(L(f"\nCode: {here}", f"\nCode: {here}") + ("" if r.get("code") == here else L("  (der Leiter zeigt einen anderen: nicht annehmen!)", "  (the leader shows another: do not accept!)")))
-    print(L(f"Auf {lead['name']} unter Server-Manager → Rechner annehmen, wenn dort derselbe Code steht.",
-            f"Accept it on {lead['name']} under Server Manager → Machines, if it shows the same code."))
+    print(L(f"\nCode: {here}", f"\nCode: {here}"))
+    if not fleet.same_code(r.get("code"), here):
+        print(L("Der Leiter zeigt einen anderen Code. Nicht beigetreten: dort die Anfrage ablehnen und beide auf denselben Stand von Akari bringen.",
+                "The leader shows another code. Not joined: reject the request there and bring both to the same version of Akari."), file=sys.stderr)
+        return 1
+    # that both answers agree says nothing: whoever sits in between gives both. The person looking at the leader decides.
+    if not ask(L(f"Auf {lead['name']} den Server-Manager → Rechner öffnen. Steht dort derselbe Code?",
+                 f"Open Server Manager → Machines on {lead['name']}. Does it show the same code?"), args.yes):
+        print(L("Nichts geändert. Die Anfrage beim Leiter ablehnen.", "Nothing changed. Reject the request on the leader."))
+        return 1
+    fleet.allow(lead["key"])
+    print(L(f"Beigetreten. Jetzt auf {lead['name']} annehmen.", f"Joined. Now accept it on {lead['name']}."))
     return 0
 
 
@@ -1068,7 +1080,7 @@ def register(sub) -> dict:
     fl.add_argument("target", nargs="?", help=L("Leiter, Code oder Rechner", "leader, code or machine"))
     fl.add_argument("--address", help=L("unter welcher Adresse der Leiter diesen Rechner erreicht", "the address the leader reaches this machine at"))
     fl.add_argument("--port", type=int, default=22, help=L("SSH-Port dieses Rechners", "this machine's SSH port"))
-    fl.add_argument("-y", "--yes", action="store_true")
+    fl.add_argument("-y", "--yes", action="store_true", help=L("nicht fragen; der Code wird dann nicht verglichen", "do not ask; the code is then not compared"))
     k = sub.add_parser("stack", help=L("mehrere Rechner aus einer Datei: show, diff, apply STACK.toml", "several machines from one file: show, diff, apply STACK.toml"))
     k.add_argument("action", choices=["show", "diff", "apply"])
     k.add_argument("file")

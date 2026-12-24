@@ -7,17 +7,21 @@ Server-Manager is, for that moment, the centre; there is no fixed one.
 Joining, as pairing works:
 
   1. On the new machine: sudo akari fleet join LEADER. It fetches the leader's
-     public fleet key (GET /api/fleet/key), makes the account akari-fleet that
-     may sign in with that key only and run nothing but akari (a forced command,
-     akari-fleet-shell, and sudoers for /usr/bin/akari), and asks to join
+     public fleet key (GET /api/fleet/key) and asks to join
      (POST /api/fleet/join) with its address and its SSH host key.
-  2. Both show a code made of both keys (code()). On the leader the request
-     waits until someone who manages compares the codes and accepts it; then
-     the machine is in the list, its host key in the fleet's known_hosts.
+  2. Both show a code made of both keys (code()). Nothing else vouches for the
+     leader's key: it came over a connection anyone in between could have
+     answered. So the new machine asks whether the leader shows the same code,
+     and only then makes the account akari-fleet, that may sign in with that key
+     only and run nothing but akari (a forced command, akari-fleet-shell, and
+     sudoers for /usr/bin/akari).
+  3. On the leader the request waits until someone who manages compares the
+     codes too and accepts it; then the machine is in the list, its host key in
+     the fleet's known_hosts.
 
 The leader then asks each machine `akari status --json`, and can run akari
 there (plan apply, update install, ...), always as akari-fleet over SSH with
-the host key checked. akari fleet leave on a machine undoes 1."""
+the host key checked. akari fleet leave on a machine undoes 2."""
 
 from __future__ import annotations
 
@@ -40,6 +44,8 @@ KNOWN = DIR / "known_hosts"
 REQUESTS = DIR / "requests.json"
 MEMBERS = Path(os.environ.get("AKARI_FLEET", "/etc/akari/fleet.json"))
 USER = "akari-fleet"
+LEADER_KEY = re.compile(r"ssh-ed25519 [A-Za-z0-9+/=]{40,}( \S+)?")
+CODE_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"       # none that look alike
 SHELL = "/usr/bin/akari-fleet-shell"
 SUDOERS = Path("/etc/sudoers.d/akari-fleet")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\Z")
@@ -88,10 +94,19 @@ def key() -> str:
 
 
 def code(leader_key: str, host_key: str) -> str:
-    """Six digits both sides show: the same only if both have the same two keys."""
-    h = hashlib.sha256(f"{leader_key.split()[1]}|{host_key.split()[1]}".encode()).hexdigest()
-    n = int(h[:12], 16) % 1_000_000
-    return f"{n // 1000:03d} {n % 1000:03d}"
+    """Four groups of four both sides show: the same only if both have the same two keys. Someone in
+    between may choose keys for both sides until the codes agree, so it is long (80 bits) and each
+    try is slow; six digits took a moment to match."""
+    h = hashlib.pbkdf2_hmac("sha256", f"{leader_key.split()[1]}|{host_key.split()[1]}".encode(), b"akari fleet code 2", 20_000)
+    n = int.from_bytes(h[:10], "big")
+    s = "".join(CODE_LETTERS[n >> 5 * i & 31] for i in range(16))
+    return " ".join(s[i:i + 4] for i in range(0, 16, 4))
+
+
+def same_code(a: str, b: str) -> bool:
+    """Compared as a person types it: without the spaces, small letters too."""
+    a, b = ("".join(str(x or "").split()).upper() for x in (a, b))
+    return bool(a) and a == b
 
 
 def members() -> list[dict]:
@@ -159,7 +174,7 @@ def ask_to_join(name: str, host: str, port: int, host_key: str, origin: str = ""
 def accept(rid: str) -> dict:
     with _asking:
         reqs = requests()
-        r = next((x for x in reqs if x["id"] == rid or x["code"].replace(" ", "") == rid.replace(" ", "")), None)
+        r = next((x for x in reqs if x["id"] == rid or same_code(x["code"], rid)), None)
         if not r:
             raise FleetError("Diese Anfrage gibt es nicht (mehr).")
         m = {"name": r["name"], "host": r["host"], "port": r["port"], "host_key": r["host_key"], "added": int(time.time())}
@@ -235,7 +250,7 @@ def host_key() -> str:
 
 def allow(leader_key: str) -> None:
     """The account akari-fleet: signs in with the leader's key only, runs akari only (akari-fleet-shell, sudoers)."""
-    if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/=]{40,}( \S+)?", leader_key.strip()):
+    if not LEADER_KEY.fullmatch(leader_key.strip()):
         raise FleetError("Der Schlüssel des Leiters ist kein ed25519-Schlüssel.")
     if _run("id", USER).returncode != 0:
         r = _run("useradd", "--system", "--create-home", "--home-dir", f"/var/lib/{USER}", "--shell", "/bin/sh",

@@ -124,10 +124,11 @@ mehr, kein anderes Modell.
   damit sudo, Passwörter neuer Konten und das Behalten dort fragen können. Ein Rechner, der nicht erreichbar ist,
   hält die anderen nicht auf.
 - **Schritt 3, Flotte: gebaut.** Auf dem neuen Rechner `sudo akari fleet join LEITER`: er holt den öffentlichen
-  Flotten-Schlüssel (`GET /api/fleet/key`), richtet das Konto `akari-fleet` ein (nur dieser Schlüssel, `restrict`,
+  Flotten-Schlüssel (`GET /api/fleet/key`) und fragt an (`POST /api/fleet/join`). Beide Seiten zeigen einen
+  Code aus beiden Schlüsseln (vier Gruppen zu vier Zeichen). Erst wenn am neuen Rechner bestätigt ist, dass der
+  Leiter denselben zeigt, richtet er das Konto `akari-fleet` ein (nur dieser Schlüssel, `restrict`,
   erzwungener Befehl `akari-fleet-shell`, der nur `akari status|plan|update|role|service|firewall|network|share|host|user`
-  durchlässt, und sudoers nur für `/usr/bin/akari`) und fragt an (`POST /api/fleet/join`). Beide Seiten zeigen einen
-  Code aus beiden Schlüsseln; angenommen im Server-Manager unter Flotte oder mit `akari fleet accept CODE`. Danach
+  durchlässt, und sudoers nur für `/usr/bin/akari`). Danach angenommen im Server-Manager unter Flotte oder mit `akari fleet accept CODE`. Danach
   fragt der Leiter `akari status --json` über SSH, mit geprüftem Host-Schlüssel (eigene known_hosts), und kann
   Updates anstoßen. `akari fleet remove NAME` beim Leiter, `sudo akari fleet leave` am Rechner.
   Wer den Leiter verwaltet, kann damit auf jedem Rechner der Flotte, was `akari` kann.
