@@ -1,5 +1,6 @@
 # The versions Debian 13 (trixie) ships as python3-* packages, which Akari OS
 # runs on; CI tests against these. On the system itself nothing comes from PyPI.
+# The container does take its packages from there: requirements-container.txt.
 fastapi==0.115.11
 starlette==0.46.1
 uvicorn[standard]==0.32.0

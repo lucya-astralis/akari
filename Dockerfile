@@ -75,7 +75,7 @@ RUN mkdir -p /usr/share/fonts/truetype/meslo-nf && cd /usr/share/fonts/truetype/
  && for s in Regular Bold Italic "Bold Italic"; do curl -fsSL --retry 5 -o "MesloLGS NF $s.ttf" "$MESLO/MesloLGS%20NF%20$(echo $s | sed 's/ /%20/').ttf"; done \
  && ls -la
 
-COPY requirements.txt /opt/akari/requirements.txt
+COPY requirements-container.txt /opt/akari/requirements.txt
 RUN python3 -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --retries 10 --timeout 60 -r /opt/akari/requirements.txt
 

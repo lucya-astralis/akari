@@ -67,6 +67,7 @@ VIEW = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif"
         ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
         ".flac": "audio/flac", ".wav": "audio/wav", ".pdf": "application/pdf"}
 THUMBS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
+THUMB_FORMATS = ("PNG", "JPEG", "GIF", "WEBP", "BMP", "AVIF")      # what THUMBS are, whatever a file is called
 ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2")
 SAFE = {"X-Content-Type-Options": "nosniff"}
 
@@ -485,7 +486,9 @@ def _thumb(path: str, size: int) -> Response:
         raise HTTPException(413, "Zu groß für ein Vorschaubild.")
     try:
         from PIL import Image, ImageOps
-        with Image.open(p) as im:
+        Image.init()
+        # the name says .png, the bytes may say anything: only these readers get to see them (AVIF needs a newer Pillow)
+        with Image.open(p, formats=[f for f in THUMB_FORMATS if f in Image.OPEN]) as im:
             im.draft("RGB", (size * 2, size * 2))     # a JPEG decodes at 1/2…1/8 of its size: far faster
             im = ImageOps.exif_transpose(im)
             im.thumbnail((size, size))

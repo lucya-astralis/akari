@@ -11,12 +11,13 @@ from __future__ import annotations
 import io
 import os
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import config
 
 DIR = config.SYSTEM / "avatars"
 SIZE = 256
+FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 MAX_BYTES = 10 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 40_000_000      # a 40-megapixel photo is plenty; more is a decompression bomb
 
@@ -33,16 +34,14 @@ def save(name: str, data: bytes) -> None:
     if len(data) > MAX_BYTES:
         raise AvatarError("Das Bild ist größer als 10 MB.")
     try:
-        with Image.open(io.BytesIO(data)) as im:
-            if im.format not in ("JPEG", "PNG", "WEBP", "GIF"):
-                raise AvatarError("Bitte ein JPEG, PNG, WebP oder GIF.")
+        with Image.open(io.BytesIO(data), formats=FORMATS) as im:      # no other parser sees the bytes
             im.seek(0)
             im = ImageOps.exif_transpose(im).convert("RGBA")
             im = ImageOps.fit(im, (SIZE, SIZE), Image.LANCZOS, centering=(0.5, 0.4))
             out = io.BytesIO()
             im.save(out, "PNG", optimize=True)
-    except AvatarError:
-        raise
+    except UnidentifiedImageError:
+        raise AvatarError("Bitte ein JPEG, PNG, WebP oder GIF.")
     except Exception:
         raise AvatarError("Das ist kein Bild, das sich lesen lässt.")
     DIR.mkdir(parents=True, exist_ok=True)

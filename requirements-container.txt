@@ -1,0 +1,11 @@
+# What the container is built with (Dockerfile). Akari OS itself runs on
+# Debian's python3-* packages, which Debian patches in place; those versions
+# are in requirements.txt. The container takes its own from PyPI, where a
+# fix is a new version, so they are newer here.
+fastapi==0.165.0
+starlette==1.11.2
+uvicorn[standard]==0.54.0
+websockets==15.0.1
+python-multipart==0.0.37
+httpx==0.28.1
+Pillow==13.0.0
