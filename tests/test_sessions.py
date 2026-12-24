@@ -1,11 +1,13 @@
 """A new password ends the account's other sessions, however it was changed (AUDIT M10)."""
 import asyncio
+import hashlib
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 
-from akari import accounts, auth, gateway
+from akari import accounts, auth, gateway, lucent
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -70,9 +72,9 @@ def test_a_refused_change_keeps_everyone(box):
     assert signed_in(here) is None
 
 
-@pytest.mark.parametrize("how", ["password", "logout"])
+@pytest.mark.parametrize("how", ["password", "logout", "lucent"])
 def test_an_open_terminal_ends_with_its_session(box, monkeypatch, how):
-    s = auth.start("ada")
+    s = auth.start("ada", lucent="https://lucent.test#7")
     log = []
 
     class Upstream:
@@ -113,7 +115,40 @@ def test_an_open_terminal_ends_with_its_session(box, monkeypatch, how):
         t = asyncio.create_task(gateway._ws_relay(Browser(), "/api/term"))
         await asyncio.sleep(0.1)
         assert log == ["open"]
-        {"password": lambda: box("ada", "another-password"), "logout": lambda: auth.end_all("ada")}[how]()
+        {"password": lambda: box("ada", "another-password"), "logout": lambda: auth.end_all("ada"),
+         "lucent": lambda: auth.end_lucent("https://lucent.test#7")}[how]()
         await asyncio.wait_for(t, 5)
     asyncio.run(run())
     assert log == ["open", "agent closed", 4401]
+
+
+def test_lucent_ends_the_sessions_it_opened(box, monkeypatch):
+    """Switched off in Lucent, signed out here (AUDIT M11)."""
+    issuer = "https://lucent.test"
+    pair = {"issuer": issuer, "client_id": "akari-1", "client_secret": "s", "ui_url": "http://testserver",
+            "connector_secret_sha256": hashlib.sha256(b"conn").hexdigest()}
+    monkeypatch.setattr(lucent, "pairing", lambda: pair)
+    monkeypatch.setattr(accounts, "by_lucent", lambda sub: accounts.get("ada") if sub == f"{issuer}#7" else None)
+
+    async def nothing(*a, **k):
+        return {"id_token": "x"}
+    monkeypatch.setattr(lucent, "_post", nothing)
+    monkeypatch.setattr(lucent.agents, "ensure", nothing)
+    monkeypatch.setattr(lucent, "verify_id_token", lambda *a: {"sub": "7", "email": "ada@lucent.test"})
+    via = TestClient(gateway.app, headers=ORIGIN, follow_redirects=False)       # the real sign-in
+    state = parse_qs(urlsplit(via.get("/auth/lucent").headers["location"]).query)["state"][0]
+    via.get("/auth/lucent/callback", params={"code": "c", "state": state})
+    own, other = browser("ada"), TestClient(gateway.app, headers=ORIGIN)
+    other.cookies.set(auth.COOKIE, auth.start("bob", lucent=f"{issuer}#77").token)
+    assert signed_in(via) == signed_in(own) == "ada" and signed_in(other) == "bob"
+
+    url, h = "/lucent/v1/sessions/end", {"Authorization": "Bearer conn"}
+    api = TestClient(gateway.app)                                               # Lucent: no cookie, no Origin
+    assert api.post(url, json={"sub": "7"}).status_code == 401
+    assert api.post(url, json={"sub": "7"}, headers={"Authorization": "Bearer no"}).status_code == 401
+    for bad in ({}, {"sub": ""}, {"sub": 7}, ["7"]):
+        assert api.post(url, json=bad, headers=h).status_code == 422
+    assert signed_in(via) == "ada"
+    assert api.post(url, json={"sub": "7"}, headers=h).json() == {"ended": 1}
+    assert signed_in(via) is None and signed_in(own) == "ada" and signed_in(other) == "bob"
+    assert api.post(url, json={"sub": "7"}, headers=h).json() == {"ended": 0}
