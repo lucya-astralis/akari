@@ -253,7 +253,8 @@ async def update_me(body: MeIn, request: Request) -> dict:
     if body.password is not None and not await asyncio.to_thread(accounts.check_pw, body.old_password or "", acct.pw):
         raise HTTPException(403, "Das bisherige Passwort stimmt nicht.")
     try:
-        acct = await asyncio.to_thread(accounts.update, acct.name, fullname=body.fullname, password=body.password)
+        with auth.keeping(auth.current(request)):
+            acct = await asyncio.to_thread(accounts.update, acct.name, fullname=body.fullname, password=body.password)
     except accounts.AccountError as e:
         raise HTTPException(400, str(e))
     return acct.public()
@@ -328,9 +329,10 @@ class AdminIn(BaseModel):
 
 @app.patch("/api/accounts/{name}")
 async def change_account(name: str, body: AdminIn, request: Request) -> dict:
-    _admin(request)
+    me = _admin(request)
     try:
-        acct = await asyncio.to_thread(accounts.update, name, admin=body.admin, password=body.password)
+        with auth.keeping(auth.current(request) if name == me.name else None):
+            acct = await asyncio.to_thread(accounts.update, name, admin=body.admin, password=body.password)
     except accounts.AccountError as e:
         raise HTTPException(400, str(e))
     return acct.public()
@@ -433,6 +435,9 @@ async def to_agent(rest: str, request: Request) -> Response:
     return StreamingResponse(resp.aiter_raw(), status_code=resp.status_code, headers=out, background=BackgroundTask(resp.aclose))
 
 
+SESSION_LOOK = 2.0        # seconds
+
+
 async def _ws_relay(ws: WebSocket, path: str) -> None:
     s = auth.current(ws)
     acct = s and accounts.get(s.name)
@@ -462,7 +467,11 @@ async def _ws_relay(ws: WebSocket, path: str) -> None:
         async for data in upstream:
             await (ws.send_bytes(data) if isinstance(data, bytes) else ws.send_text(data))
 
-    tasks = [asyncio.create_task(up()), asyncio.create_task(down())]
+    async def signed_out() -> None:      # a terminal left open elsewhere ends with its session
+        while not auth.ended(s):
+            await asyncio.sleep(SESSION_LOOK)
+
+    tasks = [asyncio.create_task(up()), asyncio.create_task(down()), asyncio.create_task(signed_out())]
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
@@ -473,6 +482,8 @@ async def _ws_relay(ws: WebSocket, path: str) -> None:
             await upstream.close()
         proto = getattr(upstream, "protocol", None)
         code = getattr(upstream, "close_code", None) or getattr(proto, "close_code", None) or 1000
+        if auth.ended(s):
+            code = 4401
         with contextlib.suppress(Exception):
             await ws.close(code=code if code >= 4000 or code == 1000 else 1000)
 
