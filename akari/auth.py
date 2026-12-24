@@ -37,6 +37,7 @@ class Session:
     created: float = field(default_factory=time.time)
     seen: float = field(default_factory=time.time)
     pw_mark: str = field(default="", repr=False)     # the account's password when it began (accounts.py)
+    lucent: str = ""                    # opened with Lucent: that person's sub there ("issuer#id")
     over: bool = False                  # ended from elsewhere: open connections close too
 
 
@@ -83,9 +84,9 @@ def keeping(s: Session | None):
             s.pw_mark = _pw_mark(s.name)
 
 
-def start(name: str) -> Session:
+def start(name: str, lucent: str = "") -> Session:
     _sweep(time.time())
-    s = Session(token=secrets.token_urlsafe(32), name=name, pw_mark=_pw_mark(name))
+    s = Session(token=secrets.token_urlsafe(32), name=name, pw_mark=_pw_mark(name), lucent=lucent)
     SESSIONS[s.token] = s
     return s
 
@@ -99,6 +100,16 @@ def end_all(name: str) -> None:
     for s in [s for s in SESSIONS.values() if s.name == name]:
         s.over = True
         SESSIONS.pop(s.token, None)
+
+
+def end_lucent(sub: str) -> int:
+    """This Lucent person lost access there: the sessions they opened with Lucent
+    end, also when the account is linked to someone else since. How many."""
+    gone = [s for s in list(SESSIONS.values()) if sub and s.lucent == sub]
+    for s in gone:
+        s.over = True
+        SESSIONS.pop(s.token, None)
+    return len(gone)
 
 
 def current(conn: HTTPConnection) -> Session | None:

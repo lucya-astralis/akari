@@ -38,7 +38,7 @@ import time
 import urllib.parse
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
@@ -288,6 +288,21 @@ def _stacks_brief() -> dict | None:
 class ActionIn(BaseModel):
     by: str | dict | None = None
     person: dict | None = None       # {sub, email, name}; `by` names only the e-mail, which can change hands
+
+
+@router.post("/lucent/v1/sessions/end")
+def end_sessions(request: Request, body: dict = Body(...)) -> dict:
+    """This Lucent person was switched off there or may do less here: what they
+    opened with Lucent ends, open terminals too. Sessions with the account's own
+    password stay; that account is switched off in Akari."""
+    p = _require(request)
+    sub = body.get("sub")
+    if not isinstance(sub, str) or not sub:
+        raise HTTPException(422, "Es fehlt, wer gemeint ist (sub).")
+    n = auth.end_lucent(f"{p['issuer']}#{sub}")
+    if n:
+        print(f"akari: Lucent hat {n} Anmeldung(en) von {p['issuer']}#{sub} beendet", file=sys.stderr, flush=True)
+    return {"ended": n}
 
 
 @router.post("/lucent/v1/actions/{aid}")
@@ -985,7 +1000,7 @@ async def callback(request: Request, code: str = "", state: str = "", error: str
     except RuntimeError:
         return _hop("/?lucent=fehler")
     auth.end(request.cookies.get(auth.COOKIE))
-    s = auth.start(acct.name)
+    s = auth.start(acct.name, lucent=sub)
     return _hop("/", (auth.COOKIE, s.token), request)
 
 

@@ -414,6 +414,10 @@ Caddys Tür auf Port 8131: unverschlüsselt, nur Lucents Tool-API und nur aus
 Docker-Netzen. Die Kopplung liegt in `/var/lib/akari/lucent.json` (nur root):
 das OIDC-Client-Geheimnis und ein Hash des Connector-Geheimnisses.
 
+Sperrt Lucent eine Person oder nimmt ihr Rechte an Akari, enden hier die
+Anmeldungen, die sie über Lucent geöffnet hat, samt offenen Terminals.
+Anmeldungen mit dem Akari-Passwort bleiben: Das Konto sperrt man in Akari.
+
 Was Lucent von Akari sieht und tut (alles über den Connector): Übersicht,
 **Rollen** (der Server-Manager: hinzufügen, entfernen, apt-Fortschritt),
 **Dienste** (fehlgeschlagene und die der Rollen, neu starten, Protokoll, Fehler
