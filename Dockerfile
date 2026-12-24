@@ -6,14 +6,14 @@
 # everything that changes lives in the one volume, /data.
 # The Akari cursors as an Xcursor theme, built from the same SVGs the browser shows
 # (image/cursors/build.sh); only the finished theme goes into the image
-FROM debian:trixie-slim AS cursors
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS cursors
 RUN apt-get update && apt-get install -y --no-install-recommends librsvg2-bin x11-apps
 COPY akari/static/assets/cursors /src
 COPY image/cursors/build.sh /build.sh
 RUN sh /build.sh /src /out/Akari \
  && mkdir -p /out/default && printf '[Icon Theme]\nInherits=Akari\n' > /out/default/index.theme
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -55,7 +55,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends dbus-daemon pla
 # /usr/share/oh-my-zsh/.akari-ref. gitstatusd comes into the image too, so
 # nothing downloads at the first prompt.
 ARG P10K_REF=v1.20.0
-ARG OMZ_REF=master
+ARG OMZ_REF=85eb471f60886ff4344dc7ede65b247640ccb287
 RUN git clone --depth 1 --branch "$P10K_REF" https://github.com/romkatv/powerlevel10k.git /usr/share/powerlevel10k \
  && git clone https://github.com/ohmyzsh/ohmyzsh.git /usr/share/oh-my-zsh \
  && git -C /usr/share/oh-my-zsh checkout -q "$OMZ_REF" \
@@ -69,15 +69,14 @@ RUN git clone --depth 1 --branch "$P10K_REF" https://github.com/romkatv/powerlev
 
 # MesloLGS NF: the font p10k is made for (Apache 2.0, from powerlevel10k-media).
 # Installed for Linux apps and served to the web terminal under /vendor/meslo.
-# Not pinned yet: replace master with a commit of powerlevel10k-media.
-ARG MESLO=https://github.com/romkatv/powerlevel10k-media/raw/master
+ARG MESLO=https://github.com/romkatv/powerlevel10k-media/raw/145eb9fbc2f42ee408dacd9b22d8e6e0e553f83d
 RUN mkdir -p /usr/share/fonts/truetype/meslo-nf && cd /usr/share/fonts/truetype/meslo-nf \
  && for s in Regular Bold Italic "Bold Italic"; do curl -fsSL --retry 5 -o "MesloLGS NF $s.ttf" "$MESLO/MesloLGS%20NF%20$(echo $s | sed 's/ /%20/').ttf"; done \
  && ls -la
 
-COPY requirements-container.txt /opt/akari/requirements.txt
+COPY requirements-container.lock /opt/akari/requirements.lock
 RUN python3 -m venv /opt/venv \
- && /opt/venv/bin/pip install --no-cache-dir --retries 10 --timeout 60 -r /opt/akari/requirements.txt
+ && /opt/venv/bin/pip install --no-cache-dir --retries 10 --timeout 60 --require-hashes -r /opt/akari/requirements.lock
 
 # network tools for finding out why something is not reachable: ping and
 # tracepath (ICMP datagram sockets, no NET_RAW needed), dig/host, curl, wget,
