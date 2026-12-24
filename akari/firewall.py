@@ -33,6 +33,8 @@ import sys
 import time
 from pathlib import Path
 
+from .netcfg import boot_id, stale
+
 STORE = Path(os.environ.get("AKARI_FIREWALL", "/etc/akari/firewall.json"))
 NFT = Path(os.environ.get("AKARI_FIREWALL_NFT", "/etc/akari/firewall.nft"))
 PENDING = Path(os.environ.get("AKARI_FW_PENDING", "/var/lib/akari/fw-pending.json"))
@@ -243,7 +245,7 @@ def change(new: dict) -> dict:
          "rules": [check_rule(r) for r in new.get("rules", old["rules"])],
          "containers": check_containers(new["containers"]) if new.get("containers") is not None else old["containers"]}
     PENDING.parent.mkdir(parents=True, exist_ok=True)
-    PENDING.write_text(json.dumps({"old": old, "new": s, "until": time.time() + WAIT}), encoding="utf-8")
+    PENDING.write_text(json.dumps({"old": old, "new": s, "until": time.time() + WAIT, "boot": boot_id()}), encoding="utf-8")
     os.chmod(PENDING, 0o600)
     code = Path(__file__).resolve().parents[1]
     _run("systemctl", "reset-failed", f"{REVERT_UNIT}.service", f"{REVERT_UNIT}.timer")
@@ -279,8 +281,12 @@ def revert() -> None:
 
 def refresh() -> None:
     """Again from the stored setting (at boot, and when a role came or went: its ports follow it)."""
+    p = pending()
+    if stale(p):                 # the machine went down before anyone kept the change: back to what was
+        revert()
+        return
     s = load()
-    if s["on"] and not pending():
+    if s["on"] and not p:
         _load_nft(text(s))
 
 
@@ -310,5 +316,10 @@ def state() -> dict:
 
 
 def main() -> None:
-    """akari-firewall.service: load the table at boot."""
+    """akari-firewall.service: load the table at boot, and a network nobody kept goes back before it comes up."""
+    from . import netcfg
+    try:
+        netcfg.at_boot()
+    except (OSError, KeyError) as e:       # the firewall comes up all the same
+        print(f"netcfg: {e!r}", file=sys.stderr)
     refresh()

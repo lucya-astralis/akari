@@ -47,6 +47,17 @@ class NetError(ValueError):
     pass
 
 
+def boot_id() -> str:
+    with contextlib.suppress(OSError):
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+    return ""
+
+
+def stale(p: dict | None) -> bool:
+    """A change that waited to be kept when the machine went down: its timer went with it."""
+    return bool(p) and (p["boot"] != boot_id() if "boot" in p else p["left"] == 0)
+
+
 def _run(*cmd: str, timeout: float = 30) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
@@ -189,7 +200,7 @@ def change(port: str, s: dict) -> dict:
     s = check(port, s)
     before = {"port": port, "file": _read(file_for(port)), "ifupdown": _read(IFUPDOWN) if _ifupdown_has(port) else None,
               "resolv": _read(RESOLV) if s["dns"] and resolver() == "file" and not RESOLV.is_symlink() else None,
-              "until": time.time() + WAIT, "setting": s}
+              "until": time.time() + WAIT, "boot": boot_id(), "setting": s}
     PENDING.parent.mkdir(parents=True, exist_ok=True)
     PENDING.write_text(json.dumps(before), encoding="utf-8")
     os.chmod(PENDING, 0o600)
@@ -234,14 +245,7 @@ def revert() -> None:
     if not p:
         return
     port = p["port"]
-    if p["file"] is None:
-        file_for(port).unlink(missing_ok=True)
-    else:
-        file_for(port).write_text(p["file"], encoding="utf-8")
-    if p["ifupdown"] is not None:
-        IFUPDOWN.write_text(p["ifupdown"], encoding="utf-8")
-    if p["resolv"] is not None:
-        RESOLV.write_text(p["resolv"], encoding="utf-8")
+    _files_back(p)
     PENDING.unlink(missing_ok=True)
     _run("systemctl", "stop", f"{REVERT_UNIT}.timer")
     back = f"networkctl reload; networkctl reconfigure {port}"
@@ -250,9 +254,30 @@ def revert() -> None:
     _as_unit("sh", "-c", back, wait=False)
 
 
+def at_boot() -> None:
+    """Before the network comes up (akari-firewall.service): a change nobody kept before the machine
+    went down goes back, so a restart always leads to the network that worked."""
+    p = pending()
+    if stale(p):
+        _files_back(p)
+        PENDING.unlink(missing_ok=True)
+
+
+def _files_back(p: dict) -> None:
+    port = p["port"]
+    if p["file"] is None:
+        file_for(port).unlink(missing_ok=True)
+    else:
+        file_for(port).write_text(p["file"], encoding="utf-8")
+    if p["ifupdown"] is not None:
+        IFUPDOWN.write_text(p["ifupdown"], encoding="utf-8")
+    if p["resolv"] is not None:
+        RESOLV.write_text(p["resolv"], encoding="utf-8")
+
+
 def drop(port: str) -> None:
     """Akari lets go of a port: its file goes, networkd or ifupdown do what they did before Akari."""
-    if not file_for(port).exists():
+    if not PORT.match(port or "") or not file_for(port).exists():
         raise NetError("Akari richtet diesen Anschluss nicht ein.")
     file_for(port).unlink()
     _as_unit("sh", "-c", f"networkctl reload; networkctl reconfigure {port}", wait=False)
