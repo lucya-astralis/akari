@@ -1395,12 +1395,32 @@ def _safe(fn):
     return None
 
 
+def _known_terminal() -> bool:
+    """Newer terminals (Ghostty, Kitty, Alacritty …) name themselves over SSH with a TERM this
+    machine has no description of, and curses ends on that. They all understand xterm.
+    initscr goes by $TERM, so what is found is left there."""
+    for name in (os.environ.get("TERM"), "xterm-256color", "xterm", "linux"):
+        if not name:
+            continue
+        try:
+            curses.setupterm(term=name, fd=sys.__stdout__.fileno())
+        except curses.error:
+            continue
+        # no colours (vt220 on a serial console): the emulator behind it knows them all the same
+        os.environ["TERM"] = name if curses.tigetnum("colors") >= 8 else "xterm-256color"
+        return True
+    return False
+
+
 def run_manager(page: str = "overview") -> int:
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print(L("Der Manager braucht ein Terminal. Ohne: akari roles, akari status.", "The manager needs a terminal. Without one: akari roles, akari status."), file=sys.stderr)
         return 2
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")
+    if not _known_terminal():
+        print(L("Dieses Terminal ist hier unbekannt. Es hilft: sudo apt install ncurses-base", "This terminal is not known here. This helps: sudo apt install ncurses-base"), file=sys.stderr)
+        return 2
     try:
         curses.wrapper(lambda scr: Manager(scr, page).run())
     except Reexec as r:

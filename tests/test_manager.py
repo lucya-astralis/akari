@@ -259,3 +259,26 @@ def test_the_commands_for_accounts_and_services(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "x" in out and "ssh " not in out and "fehlgeschlagen" in out
     assert manager.main(["service", "restart", "ssh"]) == 1           # not root
+
+
+@pytest.mark.parametrize("term", ["xterm-ghostty-unknown", "", None, "vt220", "dumb"])
+def test_an_unknown_terminal_starts_as_xterm(term):
+    """In a real terminal of its own: curses sets one up only once per process."""
+    import os
+    import pty
+    import subprocess
+    import sys
+    env = {k: v for k, v in os.environ.items() if k != "TERM"} | ({} if term is None else {"TERM": term})
+    code = ("import curses, os, sys\nfrom akari import manager\n"
+            "class M:\n    def __init__(self, scr, page): pass\n    def run(self): open(sys.argv[1], 'w').write(os.environ['TERM'])\n"
+            "manager.Manager = M\nsys.exit(manager.run_manager())")
+    main, side = pty.openpty()
+    r, w = os.pipe()
+    try:
+        p = subprocess.run([sys.executable, "-c", code, f"/dev/fd/{w}"], stdin=side, stdout=side, stderr=subprocess.PIPE,
+                           env=env, pass_fds=(w,), timeout=30)
+        assert p.returncode == 0, p.stderr.decode()
+        assert os.read(r, 100) == b"xterm-256color"
+    finally:
+        for fd in (main, side, r, w):
+            os.close(fd)
