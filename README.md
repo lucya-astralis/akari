@@ -387,14 +387,16 @@ Darstellung → Sprache, sonst gilt die Sprache des Browsers.
 
 ## Wer verwaltet was
 
-Damit nichts doppelt verwaltet wird, hat jedes Ding genau einen Chef:
+Damit nichts doppelt verwaltet wird, hat jedes Ding genau einen Chef. Für die ganze
+Suite steht das samt den Abläufen in `ROLLEN.md` im lucent-Repo, für diesen Rechner gilt:
 
 | Was | Chef | die anderen |
 |---|---|---|
 | der Rechner: Pakete, Updates, Konten, SSH, die Docker Engine, eigene Container | **Akari OS** | Lucent zeigt Akaris Seiten und löst über den Connector Aktionen aus; die Daten bleiben bei Akari |
 | Lucent und seine Tools (Container mit dem Label `systems.lucya.aio`) | **lucya-aio**, im Auftrag von Lucent | Akaris Docker-App zeigt sie nur an |
 | der Helfer `lucya-aio` selbst | **Akari OS**, das ihn gestartet hat | er aktualisiert sich nicht selbst; Akari bringt ihn unter Docker → Lucent auf den neuesten Stand |
-| Tools, Store, Anmeldung über alle Tools | **Lucent** | Akari ist für Lucent ein Tool unter vielen |
+| Tools, Store, Anmeldung über alle Tools | **Lucent** | Akari ist für Lucent ein Server: Er steht mit strata unter **Server**, ohne strata als eigener Tab |
+| Messen und Alarme | **strata** | Akari meldet über Lucent, wie es ihm geht |
 
 Akari OS ist kein Container des Stacks mehr: Es kommt nicht aus Lucents Store,
 sondern ist das System, auf dem der Stack läuft. Akari koppelt mit genau einem
@@ -403,7 +405,7 @@ Docker-App keinen zweiten an.
 
 ## Lucent
 
-Koppeln: in Lucent unter **Tools** einen Code erzeugen, dann in Akari unter
+Koppeln: in Lucent unter **Hinzufügen → Server mit Akari OS** einen Code erzeugen, dann in Akari unter
 **Einstellungen → Lucent** (Konten, die verwalten) Lucents Adresse, den Code und
 Akaris Adresse eintragen. Oder an der Konsole:
 
@@ -417,9 +419,9 @@ Caddys Tür auf Port 8131: unverschlüsselt, nur Lucents Tool-API und nur aus
 Docker-Netzen. Die Kopplung liegt in `/var/lib/akari/lucent.json` (nur root):
 das OIDC-Client-Geheimnis und ein Hash des Connector-Geheimnisses.
 
-Ist auch arca mit diesem Lucent gekoppelt, steht der Rechner dort von selbst unter
-**Server**: Lucent fragt einmal pro Minute, wie es ihm geht (`akari/machine.py`:
-CPU, Speicher, Platten, Netz, Dienste, Updates, Container), und gibt es an arca
+Ist auch strata mit diesem Lucent gekoppelt, steht der Rechner dort von selbst unter
+**Server**, und Akaris Seiten hängen in Lucent an diesem Server: Lucent fragt einmal pro Minute, wie es ihm geht (`akari/machine.py`:
+CPU, Speicher, Platten, Netz, Dienste, Updates, Container), und gibt es an strata
 weiter. Ein Agent ist auf Akari OS nicht nötig.
 
 Sperrt Lucent eine Person oder nimmt ihr Rechte an Akari, enden hier die

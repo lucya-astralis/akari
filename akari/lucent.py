@@ -114,7 +114,7 @@ async def join(lucent_url: str, code: str, ui_url: str, base_url: str | None = N
             raise LucentError("Adressen beginnen mit http:// oder https://.")
     secret = secrets.token_urlsafe(32)
     answer = await _post(f"{lucent_url}/api/connect/pair", json_body={
-        "code": code.strip().upper(), "kind": "akari", "name": config.OS_NAME, "base_url": base_url,
+        "code": code.strip().upper(), "kind": "akari", "name": config.HOSTNAME, "base_url": base_url,
         "ui_url": ui_url, "version": config.installed_version(), "redirect_uris": [f"{ui_url}/auth/lucent/callback"],
         "connector_secret": secret, "id_token_alg": "HS256"})
     data = {"issuer": str(answer["issuer"]).rstrip("/"), "lucent_url": lucent_url, "tool_id": answer.get("tool_id"),
@@ -201,7 +201,7 @@ def _signed_in() -> list[accounts.Account]:
 def manifest(request: Request) -> dict:
     p = _require(request)
     return {
-        "contract": CONTRACT, "kind": "akari", "name": config.OS_NAME, "version": config.installed_version(),
+        "contract": CONTRACT, "kind": "akari", "name": config.HOSTNAME, "version": config.installed_version(),
         "ui_url": p["ui_url"], "description": "Desktop im Browser mit einem echten Debian darunter", "icon": ICON,
         "actions": [
             {"id": "logout-all", "label": "Alle abmelden", "danger": True,
@@ -212,7 +212,8 @@ def manifest(request: Request) -> dict:
              "description": "Startet jeden Dienst neu, den systemd als fehlgeschlagen führt."},
         ],
         "pages": [
-            {"id": "uebersicht", "label": "Übersicht", "icon": "chart", "after": "start"},
+            {"id": "uebersicht", "label": "Übersicht", "icon": "chart", "after": "start",
+             "alone": True},
             {"id": "stacks", "label": "Stacks", "icon": "list"},
             {"id": "rollen", "label": "Rollen", "icon": "box"},
             {"id": "dienste", "label": "Dienste", "icon": "gear"},
