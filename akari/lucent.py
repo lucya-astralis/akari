@@ -9,7 +9,8 @@ when Lucent is gone. What Lucent gets is only this contract:
                      the OIDC client secret and a hash of the connector secret.
   /lucent/v1/*       manifest, status, three maintenance actions, six pages
                      Lucent draws itself (Übersicht, Rollen, Dienste, VPN,
-                     Konten, System) and the outbox of events (outbox.py),
+                     Konten, System), the outbox of events (outbox.py) and
+                     how the machine is, for the monitoring (machine.py),
                      each request with the connector secret as Bearer.
   /auth/lucent       "Mit Lucent anmelden": OIDC code flow with PKCE, ID token
                      HS256 checked with the client secret.
@@ -42,7 +43,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import accounts, agents, auth, config, host, outbox, proxy, roles, services, ssh, stacks, vpn
+from . import accounts, agents, auth, config, host, machine, outbox, proxy, roles, services, ssh, stacks, vpn
 
 CONTRACT = 1
 FILE = config.SYSTEM / "lucent.json"
@@ -220,7 +221,15 @@ def manifest(request: Request) -> dict:
             {"id": "system", "label": "System", "icon": "server"},
         ],
         "events": {"emits": list(outbox.TYPES)},
+        "provides": ["machine"],
     }
+
+
+@router.get("/lucent/v1/machine")
+def machine_report(request: Request) -> dict:
+    """How this server is, for the monitoring (section 8): Lucent asks once a minute."""
+    _require(request)
+    return machine.report()
 
 
 @router.get("/lucent/v1/status")

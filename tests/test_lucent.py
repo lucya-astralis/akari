@@ -55,6 +55,29 @@ def test_the_manifest_names_akari_and_its_pages(client, paired):
     assert [p["id"] for p in m["pages"]] == ["uebersicht", "stacks", "rollen", "dienste", "vpn", "konten", "system"]
     assert "server.role_added" in m["events"]["emits"] and any(a["id"] == "restart-failed" for a in m["actions"])
     assert m["icon"].startswith("<svg") and "class=" not in m["icon"]
+    assert m["provides"] == ["machine"]
+
+
+def test_the_machine_says_how_it_is_only_to_lucent(client, paired, monkeypatch):
+    from akari import dockersock, host, machine, services
+    monkeypatch.setattr(machine, "_last", None)
+    monkeypatch.setattr(services, "failed", lambda: ["nginx.service"])
+    monkeypatch.setattr(host, "upgradable", lambda: [{"name": "a"}, {"name": "b"}])
+    monkeypatch.setattr(dockersock, "available", lambda: True)
+    monkeypatch.setattr(dockersock, "containers", lambda: [{
+        "Names": ["/web-1"], "Image": "nginx", "State": "running", "Status": "Up 2 hours (unhealthy)",
+        "Labels": {"com.docker.compose.project": "web"}, "Ports": [{"PublicPort": 80, "PrivatePort": 80}, {"PrivatePort": 443}]}])
+    assert client.get("/lucent/v1/machine").status_code == 401
+    r = client.get("/lucent/v1/machine", headers=bearer()).json()
+    assert r["failed"] == ["nginx.service"] and r["updates"] == 2 and 0 <= r["cpu"]["percent"] <= 100
+    assert r["mem"]["total"] >= r["mem"]["used"] > 0 and r["disks"][0]["total"] > 0 and r["uptime"] > 0
+    assert r["containers"] == [{"name": "web-1", "image": "nginx", "state": "running", "health": "unhealthy", "stack": "web", "ports": [80]}]
+
+    def silent():
+        raise dockersock.DockerUnavailable("x")
+    monkeypatch.setattr(dockersock, "containers", silent)
+    r = client.get("/lucent/v1/machine", headers=bearer()).json()
+    assert r["docker"] == "silent" and r["containers"] is None      # not known, which is not "none"
 
 
 # ---- ID tokens -----------------------------------------------------------------------------
