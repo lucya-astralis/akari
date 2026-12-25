@@ -55,7 +55,7 @@ OWNERS: list[tuple[str, tuple[str, ...]]] = [
 ]
 # in no package
 IGNORED = ("tests/*", "tools/*", "design/*", "docs/*", ".github/*", "README.md", "LICENSE", "NOTICE", "TRADEMARKS.md",
-           "Dockerfile", "compose*.yaml", "requirements*.txt", ".git*", "debian/changelog", "debian/versions",
+           "Dockerfile", "compose*.yaml", "requirements*.txt", "requirements*.lock", ".git*", "debian/changelog", "debian/versions",
            "debian/copyright", "debian/source/*", "image/*")
 
 

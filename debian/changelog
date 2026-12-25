@@ -1,3 +1,32 @@
+akari (1.2.11) trixie; urgency=medium
+
+  * Manager: sudo akari starts in a terminal this machine has no description
+    of (Ghostty, Kitty, Alacritty over SSH) and in one without colours,
+    instead of ending in a traceback.
+  * Lucent: Akari reports how the machine is (CPU, memory, disks, services,
+    updates, containers), so strata can watch it without an agent. Paired,
+    it is called after the machine, not "Akari OS".
+  * Security: Lucent can end the sessions it opened when a person is blocked
+    or loses rights, and its actions need a person linked to an account that
+    may manage Akari. This needs a current Lucent.
+  * Security: a new password ends that account's other sessions, with their
+    terminals and windows.
+  * Security: the login screen can keep the list of accounts to itself
+    (Einstellungen, Konten).
+  * Security: Docker stacks read no files outside their folder (env_file,
+    label_file, extends, include) and reach no other stack's folder unless
+    an admin allows it on the machine; never from Lucent. Restoring a backup
+    checks what is in it first. akari depends on python3-yaml now.
+  * Security: a fleet leader gets in only after both codes were compared;
+    at most three requests to join per address.
+  * Security: SSH keys from a plan are not written through links, addresses
+    with extras no longer reach the configuration, the checks on paths do
+    not go by the Host header, and pictures open only in allowed formats.
+  * Network and firewall: a change nobody kept is undone after a restart,
+    too.
+
+ -- Akari OS <packages@lucya.systems>  Fri, 25 Dec 2026 08:23:22 +0000
+
 akari (1.2.10) trixie; urgency=medium
 
   * Browser: Akari's own browser runs on Chromium instead of Firefox.
